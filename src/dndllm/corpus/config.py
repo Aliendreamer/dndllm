@@ -12,14 +12,11 @@ from typing import Any
 
 import yaml
 
+from dndllm.config_util import ConfigError, check_keys, seed
 from dndllm.corpus.sources import SOURCE_KINDS
 
 SHARE_TOLERANCE = 1e-6
 REVISION = re.compile(r"[0-9a-f]{40}")  # pinned commit, never a branch like "main"
-
-
-class ConfigError(ValueError):
-    """The corpus config is invalid; the message names the field."""
 
 
 @dataclass(frozen=True)
@@ -54,12 +51,6 @@ class CorpusConfig:
         return round(self.target_tokens * self.sources[name].share)
 
 
-def _check_keys(raw: dict, allowed: set[str], where: str) -> None:
-    unknown = set(raw) - allowed
-    if unknown:
-        raise ConfigError(f"{where}: unknown field(s) {', '.join(sorted(unknown))}")
-
-
 def _require(raw: dict, key: str, where: str) -> Any:
     if raw.get(key) in (None, ""):
         raise ConfigError(f"{where}.{key} is required")
@@ -89,12 +80,12 @@ def _source(name: str, raw: Any) -> SourceConfig:
         raise ConfigError(f"sources.{name}: unknown source (known: {', '.join(SOURCE_KINDS)})")
     where = f"sources.{name}"
     raw = _mapping(raw, where)
-    _check_keys(raw, {f.name for f in fields(SourceConfig)} - {"name"}, where)
+    check_keys(raw, {f.name for f in fields(SourceConfig)} - {"name"}, where)
     streams = {}
     for stream, s in _mapping(_require(raw, "streams", where), f"{where}.streams").items():
         at = f"{where}.streams.{stream}"
         s = _mapping(s, at)
-        _check_keys(s, {"path", "weight"}, at)
+        check_keys(s, {"path", "weight"}, at)
         streams[stream] = StreamConfig(
             path=str(_require(s, "path", at)), weight=_positive(s.get("weight"), f"{at}.weight")
         )
@@ -135,7 +126,7 @@ def load_config(path: Path | str) -> CorpusConfig:
 def parse_config(raw: dict) -> CorpusConfig:
     if not isinstance(raw, dict):
         raise ConfigError("config: expected a mapping at the top level")
-    _check_keys(raw, {f.name for f in fields(CorpusConfig)}, "config")
+    check_keys(raw, {f.name for f in fields(CorpusConfig)}, "config")
     sources_raw = _mapping(_require(raw, "sources", "config"), "sources")
     sources = {name: _source(name, s) for name, s in sources_raw.items()}
     total = sum(s.share for s in sources.values())
@@ -145,12 +136,9 @@ def parse_config(raw: dict) -> CorpusConfig:
         key: _positive_int(_require(raw, key, "config"), key)
         for key in ("target_tokens", "val_tokens", "shard_tokens", "min_chars")
     }
-    seed = raw.get("seed", 0)
-    if not isinstance(seed, int) or isinstance(seed, bool):
-        raise ConfigError(f"seed must be a whole number, got {seed!r}")
     return CorpusConfig(
         out_dir=Path(str(_require(raw, "out_dir", "config"))),
-        seed=seed,
+        seed=seed(raw),
         sources=sources,
         **sizes,
     )

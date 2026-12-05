@@ -68,6 +68,28 @@ uv run dndllm corpus status   # progress per source; never touches the network
 - Token counts are estimates (characters ÷ 4) until our tokenizer exists.
 - Optional: set `HF_TOKEN` for higher Hugging Face download limits.
 
+### Build the D&D documents
+
+The reviewed D&D entities from the C# project (`../DndMcpAICsharpFun/books/canonical/`,
+read-only) become one training document each in `data/dnd/` (git-ignored), following
+`configs/dnd.yaml`:
+
+```sh
+uv run dndllm dnd build   # offline, takes seconds; safe to re-run
+```
+
+- Every document starts with a header naming its book, and for the core books its edition, for
+  example `D&D 5e (2024) · Player's Handbook · Spell: Ice Storm`, so the model keeps 2014 and
+  2024 rules apart. Supplements and setting books work with both, so they name no edition
+  (`D&D 5e · Xanathar's Guide to Everything · …`). Setting, book kind, type and failed review
+  checks are stored as metadata.
+- Declined and empty entities are left out; wrapped PDF lines are rejoined, and stat blocks keep
+  their layout.
+- About 2% of entities are held out for validation (`validation.parquet`), and about 5% are
+  trained on but never used for Q&A (the quiz set). `holdout.json` records every entity's set,
+  and later builds never change it. Delete `data/dnd/` only if you mean to draw new sets.
+- A new book file must be added to `configs/dnd.yaml` (mapped or skipped), or the build stops.
+
 Quality gates (run before calling a change done):
 
 ```sh

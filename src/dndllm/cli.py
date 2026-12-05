@@ -63,18 +63,27 @@ def _smoke(args: argparse.Namespace) -> int:
     return 0 if result.passed else 1
 
 
+def _load_config(load, path: str):
+    """The loaded config, or the exit code after a one-line error."""
+    from dndllm.config_util import ConfigError
+
+    try:
+        return load(path)
+    except FileNotFoundError:
+        return _fail(f"config not found: {path}", "pass --config <path>")
+    except ConfigError as exc:
+        return _fail(str(exc), f"fix {path}")
+
+
 def _corpus(args: argparse.Namespace) -> int:
     from dndllm.corpus import fetch
     from dndllm.corpus.build import BuildError, build_corpus, corpus_status
-    from dndllm.corpus.config import ConfigError, load_config
+    from dndllm.corpus.config import load_config
     from dndllm.corpus.report import format_shard, format_status, status_json
 
-    try:
-        cfg = load_config(args.config)
-    except FileNotFoundError:
-        return _fail(f"config not found: {args.config}", "pass --config <path>")
-    except ConfigError as exc:
-        return _fail(str(exc), f"fix {args.config}")
+    cfg = _load_config(load_config, args.config)
+    if isinstance(cfg, int):
+        return cfg
 
     if args.corpus_command == "status":
         try:
@@ -100,6 +109,22 @@ def _corpus(args: argparse.Namespace) -> int:
     except Exception as exc:  # network, Hub or disk problems: one line, no traceback
         return _fail(f"{type(exc).__name__}: {exc}", resume)
     print(format_status(corpus_status(cfg)))
+    return 0
+
+
+def _dnd(args: argparse.Namespace) -> int:
+    from dndllm.dnd.build import BuildError, build_documents
+    from dndllm.dnd.config import load_config
+    from dndllm.dnd.report import format_build
+
+    cfg = _load_config(load_config, args.config)
+    if isinstance(cfg, int):
+        return cfg
+    try:
+        result = build_documents(cfg)
+    except BuildError as exc:
+        return _fail(str(exc), f"fix {args.config} or the source folder; nothing was written")
+    print(format_build(result, str(cfg.out_dir)))
     return 0
 
 
@@ -141,6 +166,12 @@ def build_parser() -> argparse.ArgumentParser:
     for action in (build, status):
         action.add_argument("--config", default="configs/corpus.yaml", help="corpus config file")
         action.set_defaults(handler=_corpus)
+
+    dnd = sub.add_parser("dnd", help="build the D&D training documents from the canonical books")
+    dnd_sub = dnd.add_subparsers(dest="dnd_command", metavar="<action>", required=True)
+    dnd_build = dnd_sub.add_parser("build", help="entities → documents and hold-out sets (offline)")
+    dnd_build.add_argument("--config", default="configs/dnd.yaml", help="D&D documents config")
+    dnd_build.set_defaults(handler=_dnd)
 
     return parser
 

@@ -1,0 +1,39 @@
+# D&D training documents from the canonical entities (see openspec/specs/dnd-documents).
+# Decisions: Serena memory decisions/dnd-documents.
+#
+# Every book file in source_dir must be listed: mapped (title, setting, book_kind) or skipped.
+# The list order is the build order: when two entities have the same cleaned text, the earlier
+# book keeps it, so core books come first.
+
+source_dir: ../DndMcpAICsharpFun/books/canonical   # read-only
+out_dir: data/dnd                                   # git-ignored
+seed: 1234
+val_fraction: 0.02    # held out completely (validation loss)
+quiz_fraction: 0.05   # trained on, but never turned into Q&A (knowledge quiz)
+
+books:
+  # core
+  - {file: phb24.json, title: "Player's Handbook", setting: Multiverse, book_kind: core}
+  - {file: dmg24.json, title: "Dungeon Master's Guide", setting: Multiverse, book_kind: core}
+  - {file: mm24.json, title: "Monster Manual", setting: Multiverse, book_kind: core}
+  - {file: phb14.json, title: "Player's Handbook", setting: Multiverse, book_kind: core}
+  - {file: dmg14.json, title: "Dungeon Master's Guide", setting: Multiverse, book_kind: core}
+  - {file: mm14.json, title: "Monster Manual", setting: Multiverse, book_kind: core}
+  # supplements
+  - {file: xge.json, title: "Xanathar's Guide to Everything", setting: Multiverse, book_kind: supplement}
+  - {file: tce.json, title: "Tasha's Cauldron of Everything", setting: Multiverse, book_kind: supplement}
+  - {file: mtf.json, title: "Mordenkainen's Tome of Foes", setting: Multiverse, book_kind: supplement}
+  - {file: mpmm.json, title: "Mordenkainen Presents: Monsters of the Multiverse", setting: Multiverse, book_kind: supplement}
+  - {file: ftd.json, title: "Fizban's Treasury of Dragons", setting: Multiverse, book_kind: supplement}
+  - {file: bgg.json, title: "Bigby Presents: Glory of the Giants", setting: Multiverse, book_kind: supplement}
+  - {file: elemental-evil-player-s-companion.json, title: "Elemental Evil Player's Companion", setting: Multiverse, book_kind: supplement}
+  # settings
+  - {file: scag.json, title: "Sword Coast Adventurer's Guide", setting: Forgotten Realms, book_kind: setting}
+  - {file: erlw.json, title: "Eberron: Rising from the Last War", setting: Eberron, book_kind: setting}
+  - {file: egw.json, title: "Explorer's Guide to Wildemount", setting: Exandria, book_kind: setting}
+  - {file: ggr.json, title: "Guildmasters' Guide to Ravnica", setting: Ravnica, book_kind: setting}
+  - {file: scc.json, title: "Strixhaven: A Curriculum of Chaos", setting: Strixhaven, book_kind: setting}
+  - {file: vrgr.json, title: "Van Richten's Guide to Ravenloft", setting: Ravenloft, book_kind: setting}
+  # skipped
+  - {file: system-reference-document.json, skip: "no page text; its content is in the 2014 core books (decision 3)"}
+  - {file: dragonborn-slice.json, skip: "empty"}

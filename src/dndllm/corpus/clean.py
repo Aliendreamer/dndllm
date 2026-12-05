@@ -1,15 +1,12 @@
-"""Text cleaning, the token estimate, dedupe hashes, and the Gutenberg filters."""
+"""Drop reasons and the Gutenberg filters; shared text helpers live in `dndllm.text`."""
 
 from __future__ import annotations
 
-import hashlib
 import json
-import math
 import re
-import unicodedata
 from enum import Enum
 
-CHARS_PER_TOKEN = 4  # documented estimate until our tokenizer exists (Phase 2)
+from dndllm.text import clean_text
 
 
 class Drop(Enum):
@@ -22,24 +19,6 @@ class Drop(Enum):
     NOT_FICTION = "not_fiction"
     AUTHOR_NOT_PD = "author_not_public_domain"
     BAD_METADATA = "bad_metadata"
-
-
-_MANY_BLANK_LINES = re.compile(r"\n{4,}")
-
-
-def clean_text(text: str) -> str:
-    """NFC-normalize, unify line endings, keep at most two blank lines in a row, trim."""
-    text = unicodedata.normalize("NFC", text).replace("\r\n", "\n").replace("\r", "\n")
-    return _MANY_BLANK_LINES.sub("\n\n\n", text).strip()
-
-
-def est_tokens(text: str) -> int:
-    return math.ceil(len(text) / CHARS_PER_TOKEN)
-
-
-def text_sha1(text: str) -> bytes:
-    """20-byte SHA-1 digest of the cleaned text (the dedupe key; stored as hex in shards)."""
-    return hashlib.sha1(text.encode("utf-8")).digest()
 
 
 # One lifespan per author: "1859-1930", "1564?-1616", "70 BCE-19 BCE", "1950-" (no death year).

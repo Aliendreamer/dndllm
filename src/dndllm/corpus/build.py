@@ -11,7 +11,6 @@ Per source, under `<out_dir>/<source>/`:
 from __future__ import annotations
 
 import json
-import os
 import random
 from collections import Counter
 from collections.abc import Callable, Iterator
@@ -21,13 +20,14 @@ from pathlib import Path
 import pyarrow as pa
 import pyarrow.parquet as pq
 
-from dndllm.corpus.clean import Drop, est_tokens, text_sha1
+from dndllm.corpus.clean import Drop
 from dndllm.corpus.config import CorpusConfig, SourceConfig
 from dndllm.corpus.fetch import Fetcher
 from dndllm.corpus.sources import SOURCE_KINDS
+from dndllm.io import write_atomic, write_json
+from dndllm.text import est_tokens, text_sha1
 
 PLAN, STATE = "plan.json", "state.json"
-ESTIMATE_RULE = "characters / 4"
 COLUMNS = ("id", "source", "text", "est_tokens", "sha1")
 
 
@@ -59,16 +59,6 @@ class SourceStatus:
 
 
 ShardCallback = Callable[[str, dict, SourceStatus], None]
-
-
-def _write_atomic(path: Path, write: Callable[[Path], object]) -> None:
-    tmp = path.with_name(path.name + ".tmp")
-    write(tmp)
-    os.replace(tmp, path)
-
-
-def _write_json(path: Path, obj: dict) -> None:
-    _write_atomic(path, lambda p: p.write_text(json.dumps(obj, indent=1) + "\n"))
 
 
 def _read_json(path: Path) -> dict | None:
@@ -135,7 +125,7 @@ def _plan(cfg: CorpusConfig, src: SourceConfig, fetcher: Fetcher, src_dir: Path)
         streams[name] = files
     plan = {"source": src.name, "repo": src.repo, "revision": src.revision, "seed": cfg.seed,
             "settings": _settings(cfg, src), "streams": streams}
-    _write_json(src_dir / PLAN, plan)
+    write_json(src_dir / PLAN, plan)
     return plan
 
 
@@ -228,10 +218,10 @@ def _build_source(
             return
         name = f"{split}-{sum(s['split'] == split for s in state['shards']):05d}.parquet"
         table = pa.table(buffer)
-        _write_atomic(src_dir / name, lambda p: pq.write_table(table, p, compression="zstd"))
+        write_atomic(src_dir / name, lambda p: pq.write_table(table, p, compression="zstd"))
         shard = {"name": name, "split": split, "docs": len(buffer["id"]), "tokens": buffer_tokens}
         state["shards"].append(shard)
-        _write_json(src_dir / STATE, state)
+        write_json(src_dir / STATE, state)
         for column in buffer.values():
             column.clear()
         buffer_tokens = 0
@@ -281,7 +271,7 @@ def _build_source(
         if full:
             flush(split)
 
-    _write_json(src_dir / STATE, state)
+    write_json(src_dir / STATE, state)
     return _status(src, target, cfg.val_tokens, state)
 
 

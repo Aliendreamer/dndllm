@@ -10,7 +10,8 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from dndllm.corpus.clean import Drop, clean_text, gutenberg_keep, gutenberg_text
+from dndllm.corpus.clean import Drop, gutenberg_keep, gutenberg_text
+from dndllm.text import clean_text
 
 if TYPE_CHECKING:
     from dndllm.corpus.config import SourceConfig

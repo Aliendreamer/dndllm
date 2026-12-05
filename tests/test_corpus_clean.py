@@ -2,14 +2,8 @@ import json
 
 import pytest
 
-from dndllm.corpus.clean import (
-    Drop,
-    clean_text,
-    est_tokens,
-    gutenberg_keep,
-    gutenberg_text,
-    text_sha1,
-)
+from dndllm.corpus.clean import Drop, gutenberg_keep, gutenberg_text
+from dndllm.text import clean_text, est_tokens, text_sha1
 
 
 def test_clean_text_normalizes_and_trims():

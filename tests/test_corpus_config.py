@@ -3,7 +3,8 @@ from pathlib import Path
 import pytest
 import yaml
 
-from dndllm.corpus.config import ConfigError, load_config
+from dndllm.config_util import ConfigError
+from dndllm.corpus.config import load_config
 
 REPO_CONFIG = Path(__file__).resolve().parents[1] / "configs" / "corpus.yaml"
 

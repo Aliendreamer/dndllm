@@ -5,14 +5,8 @@ from __future__ import annotations
 import json
 from dataclasses import asdict
 
-from dndllm.corpus.build import ESTIMATE_RULE, SourceStatus
-
-
-def _fmt(tokens: int) -> str:
-    for unit, size in (("B", 1e9), ("M", 1e6), ("k", 1e3)):
-        if tokens >= size:
-            return f"{tokens / size:.2f}{unit}"
-    return str(tokens)
+from dndllm.corpus.build import SourceStatus
+from dndllm.text import ESTIMATE_RULE, fmt_tokens
 
 
 def format_status(statuses: dict[str, SourceStatus]) -> str:
@@ -25,15 +19,16 @@ def format_status(statuses: dict[str, SourceStatus]) -> str:
         done = min(100, int(100 * s.train_tokens / s.target)) if s.target else 100
         drops = ", ".join(f"{k} {v:,}" for k, v in sorted(s.drops.items())) or "-"
         lines.append(
-            f"  {s.name:<12} {s.train_docs:>11,} {_fmt(s.train_tokens):>10} {_fmt(s.target):>9}"
-            f" {done:>4}% {s.val_docs:>9,} {_fmt(s.val_tokens):>8}  {drops}"
+            f"  {s.name:<12} {s.train_docs:>11,} {fmt_tokens(s.train_tokens):>10}"
+            f" {fmt_tokens(s.target):>9} {done:>4}% {s.val_docs:>9,}"
+            f" {fmt_tokens(s.val_tokens):>8}  {drops}"
         )
         if s.exhausted:
             lines.append(f"  {'':<12} source ran out of documents before its target")
         if s.val_short:
             lines.append(
-                f"  {'':<12} WARNING: validation slice only {_fmt(s.val_tokens)} of "
-                f"{_fmt(s.val_target)}: the source is too small; lower val_tokens"
+                f"  {'':<12} WARNING: validation slice only {fmt_tokens(s.val_tokens)} of "
+                f"{fmt_tokens(s.val_target)}: the source is too small; lower val_tokens"
             )
     pending = [s.name for s in statuses.values() if s.pending]
     lines.append(f"  pending: {', '.join(pending) if pending else 'none'}")
@@ -56,6 +51,7 @@ def status_json(statuses: dict[str, SourceStatus]) -> str:
 
 def format_shard(source: str, shard: dict, status: SourceStatus) -> str:
     return (
-        f"  {source:<12} {shard['name']:<20} {shard['docs']:>8,} docs {_fmt(shard['tokens']):>8}"
-        f"  (train {_fmt(status.train_tokens)} / {_fmt(status.target)})"
+        f"  {source:<12} {shard['name']:<20} {shard['docs']:>8,} docs"
+        f" {fmt_tokens(shard['tokens']):>8}"
+        f"  (train {fmt_tokens(status.train_tokens)} / {fmt_tokens(status.target)})"
     )

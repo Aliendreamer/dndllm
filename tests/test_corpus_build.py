@@ -206,7 +206,7 @@ def test_crash_after_a_shard_file_but_before_its_state_resumes_identically(
     repo, tmp_path, monkeypatch
 ):
     root, layout = repo
-    real = build_module._write_json
+    real = build_module.write_json
     calls = {"n": 0}
 
     def dies_on_third_state_write(path, obj):
@@ -216,10 +216,10 @@ def test_crash_after_a_shard_file_but_before_its_state_resumes_identically(
                 raise RuntimeError("power cut")
         real(path, obj)
 
-    monkeypatch.setattr(build_module, "_write_json", dies_on_third_state_write)
+    monkeypatch.setattr(build_module, "write_json", dies_on_third_state_write)
     with pytest.raises(RuntimeError, match="power cut"):
         build_corpus(fixture_config(tmp_path / "crashed"), FixtureFetcher(root, layout))
-    monkeypatch.setattr(build_module, "_write_json", real)
+    monkeypatch.setattr(build_module, "write_json", real)
     build_corpus(fixture_config(tmp_path / "crashed"), FixtureFetcher(root, layout))
     _build(repo, tmp_path / "clean")
     assert _files(tmp_path / "crashed") == _files(tmp_path / "clean")

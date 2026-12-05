@@ -12,6 +12,7 @@
     ".gitconfig": true,
     ".ripgreprc": true,
     ".gitmodules": true,
-    ".idea": true
+    ".idea": true,
+    ".mcp.json": true
   }
 }
