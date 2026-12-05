@@ -67,3 +67,6 @@ Thumbs.db
 /.gitmodules
 /.idea
 /.mcp.json
+
+# git-crypt: the exported symmetric key unlocks the encrypted files; never commit it
+dndllmkey
