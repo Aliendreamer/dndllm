@@ -257,12 +257,12 @@ def _build_source(
             drop = Drop.EMPTY
         elif drop is None and len(text) < cfg.min_chars:
             drop = Drop.TOO_SHORT
-        if drop is None:
-            digest = text_sha1(text)
-            if digest in seen:
-                drop = Drop.DUPLICATE
         if drop is not None:
             drops[drop.value] += 1
+            continue
+        digest = text_sha1(text)
+        if digest in seen:
+            drops[Drop.DUPLICATE.value] += 1
             continue
         seen.add(digest)
         tokens = est_tokens(text)
