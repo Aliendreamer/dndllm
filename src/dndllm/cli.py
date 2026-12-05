@@ -15,6 +15,13 @@ NO_GPU_HINT = (
 )
 
 
+def _fail(message: str, hint: str) -> int:
+    """One FAIL line (first line of the message) and one hint line; never a traceback."""
+    print(f"FAIL  {(message.splitlines() or ['unknown error'])[0]}")
+    print(f"      {hint}")
+    return 1
+
+
 def _positive_int(value: str) -> int:
     number = int(value)
     if number < 1:
@@ -43,10 +50,10 @@ def _smoke(args: argparse.Namespace) -> int:
         print(f"FAIL  {NO_GPU_HINT}")
         return 1
     except Exception as exc:  # broken GPU stack (arch, Triton, compiler…): one line, no traceback
-        first_line = f"{type(exc).__name__}: {exc}".splitlines()[0]
-        print(f"FAIL  {first_line}")
-        print("      run `dndllm gpu-check` for details, or try --no-compile / --device cpu")
-        return 1
+        return _fail(
+            f"{type(exc).__name__}: {exc}",
+            "run `dndllm gpu-check` for details, or try --no-compile / --device cpu",
+        )
     print(format_report(result))
     if args.out:
         out = Path(args.out)
@@ -56,7 +63,49 @@ def _smoke(args: argparse.Namespace) -> int:
     return 0 if result.passed else 1
 
 
+def _corpus(args: argparse.Namespace) -> int:
+    from dndllm.corpus import fetch
+    from dndllm.corpus.build import BuildError, build_corpus, corpus_status
+    from dndllm.corpus.config import ConfigError, load_config
+    from dndllm.corpus.report import format_shard, format_status, status_json
+
+    try:
+        cfg = load_config(args.config)
+    except FileNotFoundError:
+        return _fail(f"config not found: {args.config}", "pass --config <path>")
+    except ConfigError as exc:
+        return _fail(str(exc), f"fix {args.config}")
+
+    if args.corpus_command == "status":
+        try:
+            statuses = corpus_status(cfg)
+        except BuildError as exc:
+            return _fail(str(exc), "nothing was changed")
+        print(status_json(statuses) if args.json else format_status(statuses))
+        return 0
+
+    print(f"dndllm corpus build → {cfg.out_dir} (token counts are estimates)")
+    resume = "re-run the same command to resume (finished shards are kept)"
+    try:
+        with fetch.HubFetcher(cfg.out_dir / "raw") as fetcher:
+            build_corpus(
+                cfg, fetcher, sources=args.source,
+                on_shard=lambda *shard: print(format_shard(*shard), flush=True),
+            )
+    except BuildError as exc:
+        return _fail(str(exc), "finished shards are untouched; fix the config and re-run")
+    except KeyboardInterrupt:
+        print(f"interrupted: {resume}")
+        return 130
+    except Exception as exc:  # network, Hub or disk problems: one line, no traceback
+        return _fail(f"{type(exc).__name__}: {exc}", resume)
+    print(format_status(corpus_status(cfg)))
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
+    from dndllm.corpus.sources import SOURCE_KINDS  # light: stdlib-only module
+
     parser = argparse.ArgumentParser(
         prog="dndllm", description="Train and inspect our tabletop-RPG language model."
     )
@@ -79,6 +128,19 @@ def build_parser() -> argparse.ArgumentParser:
     smoke.add_argument("--lr", type=float, default=None, help="override the preset's peak LR")
     smoke.add_argument("--out", default=None, help="write a JSON summary here (use runs/...)")
     smoke.set_defaults(handler=_smoke)
+
+    corpus = sub.add_parser("corpus", help="build and inspect the general English corpus")
+    corpus_sub = corpus.add_subparsers(dest="corpus_command", metavar="<action>", required=True)
+    build = corpus_sub.add_parser("build", help="download, clean and shard (resumes, extends)")
+    build.add_argument(
+        "--source", action="append", choices=list(SOURCE_KINDS),
+        help="build only this source (repeatable; default: all)",
+    )
+    status = corpus_sub.add_parser("status", help="show progress; never touches the network")
+    status.add_argument("--json", action="store_true", help="print one JSON object")
+    for action in (build, status):
+        action.add_argument("--config", default="configs/corpus.yaml", help="corpus config file")
+        action.set_defaults(handler=_corpus)
 
     return parser
 

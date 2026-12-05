@@ -8,3 +8,15 @@ only. It does not cover any game source material used for training,
 including Dungeons & Dragons material (property of Wizards of the Coast)
 and Cosmere material (property of its respective rights holders), nor any
 dataset, checkpoint or model weights trained on or derived from it.
+
+Third-party datasets (downloaded locally by `dndllm corpus build`, never
+redistributed in this repository):
+
+- FineWeb-Edu (HuggingFaceFW/fineweb-edu), by Hugging Face, licensed under the
+  Open Data Commons Attribution License (ODC-By) v1.0. Its content is subject to
+  the Common Crawl terms of use.
+- Cosmopedia (HuggingFaceTB/cosmopedia), by Hugging Face, licensed under the
+  Apache License, Version 2.0.
+- Project Gutenberg English eBooks (sedthh/gutenberg_english), dataset licensed
+  under the MIT License. Texts are from Project Gutenberg (www.gutenberg.org);
+  only books whose authors all died in or before 1955 are used.

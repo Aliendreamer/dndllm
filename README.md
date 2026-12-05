@@ -51,6 +51,23 @@ machine-readable result.
 On WSL2, an AI agent's sandbox can hide the GPU. If `gpu-check` says CUDA is
 not available while `nvidia-smi` works, run the command outside the sandbox.
 
+### Build the general corpus
+
+The model learns English from public text before it sees any books. One command downloads,
+filters and cleans it into `data/corpus/` (git-ignored), following `configs/corpus.yaml`:
+
+```sh
+uv run dndllm corpus build    # FineWeb-Edu + Cosmopedia + Gutenberg fiction, ~70/20/10
+uv run dndllm corpus status   # progress per source; never touches the network
+```
+
+- The 3B-token stage downloads about 20 GB and takes a few hours. Run it in your own terminal.
+- Stop it any time: running the same command again resumes from the last finished shard.
+- To grow the corpus later (e.g. to 7B for the full model), raise `target_tokens` in the config
+  and run `build` again. It only appends; existing shards and validation slices never change.
+- Token counts are estimates (characters ÷ 4) until our tokenizer exists.
+- Optional: set `HF_TOKEN` for higher Hugging Face download limits.
+
 Quality gates (run before calling a change done):
 
 ```sh

@@ -1,0 +1,40 @@
+# General English corpus (Phase 1, change general-corpus).
+# Decisions: Serena memory decisions/phase-1-data (1: sources and mix, 2: staged, 5: validation).
+# Token counts are estimates (characters / 4) until the tokenizer exists (Phase 2).
+
+out_dir: data/corpus
+target_tokens: 3_000_000_000   # proving-model stage; raise to ~7e9 later: only appends
+val_tokens: 5_000_000          # per source, held out, never changes
+shard_tokens: 100_000_000      # estimated tokens per output shard
+seed: 1234
+min_chars: 200
+
+sources:
+  fineweb_edu:
+    repo: HuggingFaceFW/fineweb-edu
+    revision: 87f09149ef4734204d70ed1d046ddc9ca3f2b8f9
+    share: 0.7
+    streams:
+      sample-10BT: {path: sample/10BT, weight: 1.0}
+
+  cosmopedia:
+    repo: HuggingFaceTB/cosmopedia
+    revision: 0ae6ec63f91742bd2d1eaef4f02232c55d719385
+    share: 0.2
+    streams:  # auto_math_text left out: math-heavy, little value for an RPG model
+      stories: {path: data/stories, weight: 0.35}
+      web_samples_v2: {path: data/web_samples_v2, weight: 0.25}
+      web_samples_v1: {path: data/web_samples_v1, weight: 0.20}
+      stanford: {path: data/stanford, weight: 0.10}
+      wikihow: {path: data/wikihow, weight: 0.05}
+      openstax: {path: data/openstax, weight: 0.03}
+      khanacademy: {path: data/khanacademy, weight: 0.02}
+
+  gutenberg:
+    repo: sedthh/gutenberg_english
+    revision: 28973b04f28fd7be4a6186a042bc26159d4366ca
+    share: 0.1
+    streams:
+      english: {path: data, weight: 1.0}
+    death_year_cutoff: 1955          # every author must have died by then (life + 70)
+    locc_prefixes: [PR, PS, PZ]      # English, American and juvenile literature
