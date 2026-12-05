@@ -13,6 +13,15 @@
     ".ripgreprc": true,
     ".gitmodules": true,
     ".idea": true,
-    ".mcp.json": true
+    ".mcp.json": true,
+    ".claude/agents": true,
+    ".claude/commands": true,
+    ".claude/hooks": true,
+    ".claude/launch.json": true,
+    ".claude/loop.md": true,
+    ".claude/output-styles": true,
+    ".claude/routines": true,
+    ".claude/scheduled_tasks.json": true,
+    ".claude/workflows": true
   }
 }
