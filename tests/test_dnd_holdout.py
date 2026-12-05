@@ -4,7 +4,7 @@ import pytest
 
 from dndllm.dnd.build import collect_documents
 from dndllm.dnd.config import parse_config
-from dndllm.dnd.holdout import assign, largest_remainder
+from dndllm.documents import assign, largest_remainder
 from tests.dnd_fixtures import config_dict, make_large_folder
 
 

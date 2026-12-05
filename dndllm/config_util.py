@@ -2,6 +2,11 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+from typing import Any
+
+import yaml
+
 
 class ConfigError(ValueError):
     """A config is invalid; the message names the field."""
@@ -18,3 +23,24 @@ def seed(raw: dict) -> int:
     if not isinstance(value, int) or isinstance(value, bool):
         raise ConfigError(f"seed must be a whole number, got {value!r}")
     return value
+
+
+def text_field(raw: dict, key: str, where: str) -> str:
+    value = raw.get(key)
+    if not isinstance(value, str) or not value.strip():
+        raise ConfigError(f"{where}.{key} is required (non-empty text)")
+    return value.strip()
+
+
+def fraction(raw: dict, key: str) -> float:
+    value = raw.get(key)
+    if not isinstance(value, int | float) or isinstance(value, bool) or not 0 < value < 0.5:
+        raise ConfigError(f"{key} must be a number between 0 and 0.5, got {value!r}")
+    return float(value)
+
+
+def load_yaml(path: Path | str) -> Any:
+    try:
+        return yaml.safe_load(Path(path).read_text())
+    except yaml.YAMLError as exc:
+        raise ConfigError(f"{path}: not valid YAML ({exc})") from exc

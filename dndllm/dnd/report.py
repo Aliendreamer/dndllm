@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections import Counter, defaultdict
 
 from dndllm.dnd.build import BuildResult
-from dndllm.dnd.holdout import QUIZ, TRAIN, VAL
+from dndllm.documents import QUIZ, TRAIN, VAL
 from dndllm.text import ESTIMATE_RULE, fmt_tokens
 
 

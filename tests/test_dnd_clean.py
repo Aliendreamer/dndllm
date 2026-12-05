@@ -173,3 +173,13 @@ def test_level_table_rows_stay_on_their_own_lines():
         "2nd +2 Action Surge, Tactical Mind\n3rd +2 Martial Archetype, Subclass"
     )
     assert clean_page(text) == text
+
+
+@pytest.mark.parametrize(
+    "stat_line",
+    ["Saving Throws Str +4, Con +3", "Condition Immunities charmed, frightened"],
+)
+def test_stat_lines_after_a_long_line_start_their_own_line(stat_line):
+    scores = "14 (+2) 12 (+1) 11 (+0) 6 (-2) 10 (+0) 7 (-2) and a long tail"
+    text = f"Gnoll Raider\n{scores}\n{stat_line}\n"
+    assert clean_page(text).split("\n")[2] == stat_line

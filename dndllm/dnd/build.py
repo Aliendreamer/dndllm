@@ -11,46 +11,16 @@ from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
 
-import pyarrow as pa
-import pyarrow.parquet as pq
-
 from dndllm.dnd.clean import clean_page
 from dndllm.dnd.config import BookConfig, DndConfig
-from dndllm.dnd.holdout import VAL, assign
-from dndllm.io import write_atomic, write_json
+from dndllm.documents import BuildError, HoldoutSettings, write_documents
 from dndllm.text import est_tokens, text_sha1
 
-DOCUMENTS, VALIDATION, HOLDOUT = "documents.parquet", "validation.parquet", "holdout.json"
-SCHEMA = pa.schema(
-    [
-        ("id", pa.string()),
-        ("source", pa.string()),
-        ("text", pa.string()),
-        ("est_tokens", pa.int64()),
-        ("sha1", pa.string()),
-        ("system", pa.string()),
-        ("edition", pa.string()),
-        ("source_edition", pa.string()),
-        ("setting", pa.string()),
-        ("book_kind", pa.string()),
-        ("book", pa.string()),
-        ("book_title", pa.string()),
-        ("type", pa.string()),
-        ("name", pa.string()),
-        ("page", pa.int64()),
-        ("checks_failed", pa.list_(pa.string())),
-        ("holdout", pa.string()),
-    ]
-)
 SYSTEM = "D&D 5e"
 SOURCE = "dnd"
 BOTH = "both"  # supplements and setting books work with either edition's core rules
 _TYPE_LABELS = {"DiseasePoison": "Disease/Poison", "VehicleMount": "Vehicle/Mount"}
 _CAMEL = re.compile(r"(?<=[a-z])(?=[A-Z])")
-
-
-class BuildError(RuntimeError):
-    """The documents cannot be built as configured; the message says why."""
 
 
 @dataclass
@@ -161,45 +131,9 @@ class BuildResult:
     missing: list[str]  # assigned before, no longer in the books
 
 
-def _settings(cfg: DndConfig) -> dict:
-    """What the hold-out sets were drawn with; stored in holdout.json and never changed."""
-    return {"seed": cfg.seed, "val_fraction": cfg.val_fraction, "quiz_fraction": cfg.quiz_fraction}
-
-
-def _existing_assignments(cfg: DndConfig) -> dict[str, str]:
-    path = cfg.out_dir / HOLDOUT
-    if not path.exists():
-        return {}
-    try:
-        saved = json.loads(path.read_text())
-        want = _settings(cfg)
-        settings = {k: saved[k] for k in want}
-        assignments = dict(saved["assignments"])
-    except (ValueError, KeyError, TypeError) as exc:
-        raise BuildError(f"{path} is damaged ({exc}); restore it or delete {cfg.out_dir}") from exc
-    if settings != want:
-        raise BuildError(
-            f"{path} was made with {settings}, the config has {want}; hold-out sets never change. "
-            f"Restore the config, or delete {cfg.out_dir} to draw new sets on purpose."
-        )
-    return assignments
-
-
-def _write_table(path: Path, rows: list[dict]) -> None:
-    table = pa.Table.from_pylist(rows, schema=SCHEMA)
-    write_atomic(path, lambda p: pq.write_table(table, p, compression="zstd"))
-
-
 def build_documents(cfg: DndConfig) -> BuildResult:
     """Collect the documents, extend the hold-out sets, write the outputs (all atomically)."""
     docs, report = collect_documents(cfg)
-    assignments, missing = assign(
-        docs, _existing_assignments(cfg), cfg.seed, cfg.val_fraction, cfg.quiz_fraction
-    )
-    for d in docs:
-        d["holdout"] = assignments[d["id"]]
-    cfg.out_dir.mkdir(parents=True, exist_ok=True)
-    _write_table(cfg.out_dir / DOCUMENTS, [d for d in docs if d["holdout"] != VAL])
-    _write_table(cfg.out_dir / VALIDATION, [d for d in docs if d["holdout"] == VAL])
-    write_json(cfg.out_dir / HOLDOUT, {**_settings(cfg), "assignments": assignments})
+    settings = HoldoutSettings(cfg.seed, cfg.val_fraction, cfg.quiz_fraction)
+    missing = write_documents(cfg.out_dir, docs, settings)
     return BuildResult(docs=docs, report=report, missing=missing)
