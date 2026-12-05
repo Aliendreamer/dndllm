@@ -60,7 +60,9 @@ SOURCE_KINDS: dict[str, SourceKind] = {
         clean=_plain_clean,
     ),
     "gutenberg": SourceKind(
-        columns=("TEXT", "METADATA"), to_record=_gutenberg_record, clean=_gutenberg_clean,
+        columns=("TEXT", "METADATA"),
+        to_record=_gutenberg_record,
+        clean=_gutenberg_clean,
         batch_rows=32,
     ),
 }

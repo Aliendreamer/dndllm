@@ -24,10 +24,12 @@ class TrialRunConfig:
 
 
 PRESETS = {
-    "gpu": TrialRunConfig(n_layers=6, d_model=384, n_heads=6, context=256, batch_size=64,
-                       steps=500, lr=1e-3),
-    "cpu": TrialRunConfig(n_layers=2, d_model=64, n_heads=4, context=64, batch_size=16,
-                       steps=150, lr=3e-3),
+    "gpu": TrialRunConfig(
+        n_layers=6, d_model=384, n_heads=6, context=256, batch_size=64, steps=500, lr=1e-3
+    ),
+    "cpu": TrialRunConfig(
+        n_layers=2, d_model=64, n_heads=4, context=64, batch_size=16, steps=150, lr=3e-3
+    ),
 }
 
 

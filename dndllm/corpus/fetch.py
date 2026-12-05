@@ -38,12 +38,22 @@ def _permanent(error: Exception) -> bool:
         RevisionNotFoundError,
     )
 
-    if isinstance(error, RepositoryNotFoundError | RevisionNotFoundError | EntryNotFoundError
-                  | GatedRepoError | DisabledRepoError):
+    if isinstance(
+        error,
+        RepositoryNotFoundError
+        | RevisionNotFoundError
+        | EntryNotFoundError
+        | GatedRepoError
+        | DisabledRepoError,
+    ):
         return True
     status = getattr(getattr(error, "response", None), "status_code", None)
-    return isinstance(error, HfHubHTTPError) and status is not None and 400 <= status < 500 \
+    return (
+        isinstance(error, HfHubHTTPError)
+        and status is not None
+        and 400 <= status < 500
         and status not in (408, 429)
+    )
 
 
 class HubFetcher:
@@ -77,7 +87,10 @@ class HubFetcher:
         def download() -> Path:
             return Path(
                 hf_hub_download(
-                    source.repo, path, repo_type="dataset", revision=source.revision,
+                    source.repo,
+                    path,
+                    repo_type="dataset",
+                    revision=source.revision,
                     local_dir=self.raw_dir / source.name,
                 )
             )

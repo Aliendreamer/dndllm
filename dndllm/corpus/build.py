@@ -80,11 +80,16 @@ def _status(src: SourceConfig, target: int, val_target: int, state: dict | None)
         return sum(s[key] for s in state["shards"] if s["split"] == split)
 
     return SourceStatus(
-        name=src.name, target=target,
-        train_docs=total("train", "docs"), train_tokens=total("train", "tokens"),
-        val_docs=total("val", "docs"), val_tokens=total("val", "tokens"),
-        val_target=state["val_target"], shards=len(state["shards"]),
-        drops=dict(state["drops"]), exhausted=state["exhausted"],
+        name=src.name,
+        target=target,
+        train_docs=total("train", "docs"),
+        train_tokens=total("train", "tokens"),
+        val_docs=total("val", "docs"),
+        val_tokens=total("val", "tokens"),
+        val_target=state["val_target"],
+        shards=len(state["shards"]),
+        drops=dict(state["drops"]),
+        exhausted=state["exhausted"],
     )
 
 
@@ -123,8 +128,14 @@ def _plan(cfg: CorpusConfig, src: SourceConfig, fetcher: Fetcher, src_dir: Path)
             raise BuildError(f"{src.name}.{name}: no parquet files under {stream.path}")
         random.Random(f"{cfg.seed}:{src.name}:{name}").shuffle(files)
         streams[name] = files
-    plan = {"source": src.name, "repo": src.repo, "revision": src.revision, "seed": cfg.seed,
-            "settings": _settings(cfg, src), "streams": streams}
+    plan = {
+        "source": src.name,
+        "repo": src.repo,
+        "revision": src.revision,
+        "seed": cfg.seed,
+        "settings": _settings(cfg, src),
+        "streams": streams,
+    }
     write_json(src_dir / PLAN, plan)
     return plan
 
@@ -184,7 +195,11 @@ def _build_source(
     plan = _plan(cfg, src, fetcher, src_dir)
     target = cfg.source_target(src.name)
     state = _read_json(src_dir / STATE) or {
-        "target": 0, "val_target": cfg.val_tokens, "shards": [], "drops": {}, "exhausted": False,
+        "target": 0,
+        "val_target": cfg.val_tokens,
+        "shards": [],
+        "drops": {},
+        "exhausted": False,
         "cursors": {name: {"file": 0, "row": 0, "tokens": 0} for name in plan["streams"]},
     }
     if target < state["target"]:

@@ -163,14 +163,16 @@ def format_report(r: TrialRunResult) -> str:
     def on_off(flag: bool) -> str:
         return "on" if flag else "off"
 
-    return "\n".join([
-        f"dndllm trial-run ({r.device}, preset {r.preset}, "
-        f"{r.params / 1e6:.1f}M params, seed {r.seed})",
-        f"  bf16 {on_off(r.bf16)} | sdpa {on_off(r.sdpa)} | compile {on_off(r.compiled)}",
-        f"  steps {r.steps} | lr {r.lr:g}",
-        f"  loss: initial {r.initial_loss:.3f} -> final {r.final_loss:.3f} "
-        f"({r.final_loss / r.initial_loss:.0%} of initial, pass needs <= {PASS_RATIO:.0%})",
-        f"  tokens/s {r.tokens_per_sec:,.0f} | peak VRAM {r.peak_vram_gb:.2f} GB "
-        f"| wall {r.wall_seconds:.1f}s",
-        f"  {'PASS' if r.passed else 'FAIL'}",
-    ])
+    return "\n".join(
+        [
+            f"dndllm trial-run ({r.device}, preset {r.preset}, "
+            f"{r.params / 1e6:.1f}M params, seed {r.seed})",
+            f"  bf16 {on_off(r.bf16)} | sdpa {on_off(r.sdpa)} | compile {on_off(r.compiled)}",
+            f"  steps {r.steps} | lr {r.lr:g}",
+            f"  loss: initial {r.initial_loss:.3f} -> final {r.final_loss:.3f} "
+            f"({r.final_loss / r.initial_loss:.0%} of initial, pass needs <= {PASS_RATIO:.0%})",
+            f"  tokens/s {r.tokens_per_sec:,.0f} | peak VRAM {r.peak_vram_gb:.2f} GB "
+            f"| wall {r.wall_seconds:.1f}s",
+            f"  {'PASS' if r.passed else 'FAIL'}",
+        ]
+    )

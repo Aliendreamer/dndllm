@@ -126,16 +126,19 @@ def default_probes() -> list[Probe]:
     return [
         Probe("cuda", check_cuda, NO_GPU_HINT, needs_cuda=False),
         Probe(
-            "bf16_matmul", check_bf16_matmul,
+            "bf16_matmul",
+            check_bf16_matmul,
             "bf16 needs an Ampere-or-newer GPU and a CUDA build of PyTorch.",
         ),
         Probe(
-            "flash_attention", check_flash_attention,
+            "flash_attention",
+            check_flash_attention,
             "Flash Attention kernel unavailable: the PyTorch build may not support this GPU "
             "(Blackwell needs a CUDA 12.8+ build).",
         ),
         Probe(
-            "torch_compile", check_torch_compile,
+            "torch_compile",
+            check_torch_compile,
             "torch.compile needs Triton and a C compiler: install build-essential and "
             "python3.12-dev, or train with --no-compile.",
         ),
