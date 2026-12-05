@@ -1,0 +1,65 @@
+# --- Training data and outputs: local only (built from copyrighted books) ---
+data/
+runs/
+checkpoints/
+exports/
+*.pt
+*.pth
+*.ckpt
+*.safetensors
+*.bin
+*.npy
+*.npz
+*.arrow
+*.parquet
+
+# --- Experiment logs ---
+wandb/
+tb_logs/
+lightning_logs/
+*.log
+logs/
+
+# --- Python / uv ---
+__pycache__/
+*.py[cod]
+*.so
+.venv/
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+.ipynb_checkpoints/
+# uv.lock is committed on purpose
+
+# --- Secrets ---
+.env
+.env.*
+!.env.example
+secrets.json
+
+# --- Tooling ---
+.serena/cache/
+.claude/settings.local.json
+node_modules/
+
+# --- Editor / OS ---
+.idea/
+.DS_Store
+Thumbs.db
+
+# --- Agent sandbox placeholders left in the repo root ---
+/.bashrc
+/.bash_profile
+/.profile
+/.zshrc
+/.zprofile
+/.gitconfig
+/.ripgreprc
+/.gitmodules
+/.idea
+/.mcp.json
