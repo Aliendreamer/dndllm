@@ -28,7 +28,35 @@ architecture, GGUF export), so other apps can use it.
 Inspired by [Lyra](https://github.com/luka0x12/Lyra), a 326M-parameter model
 pretrained from scratch on one RTX 3060 Ti.
 
-> **Status:** planning. No code yet. See [ROADMAP.md](ROADMAP.md).
+> **Status:** Phase 0 (foundations). See [ROADMAP.md](ROADMAP.md).
+
+## Getting started
+
+Requires [uv](https://docs.astral.sh/uv/) and an NVIDIA GPU with a recent
+driver (developed on an RTX 5070 Laptop GPU under WSL2).
+
+```sh
+uv sync                      # create .venv with the locked dependencies
+uv run dndllm gpu-check      # can this machine train with our stack?
+uv run dndllm smoke          # tiny training run on the GPU, must PASS
+uv run dndllm smoke --device cpu   # same on CPU, a few seconds
+```
+
+`gpu-check` tests CUDA, bf16, Flash Attention and `torch.compile` one by one
+and gives a hint for anything that fails. `smoke` trains a tiny throwaway
+model on a bundled public-domain text and passes if the loss drops by at least
+30%. Add `--json` to `gpu-check`, or `--out runs/smoke.json` to `smoke`, for a
+machine-readable result.
+
+On WSL2, an AI agent's sandbox can hide the GPU. If `gpu-check` says CUDA is
+not available while `nvidia-smi` works, run the command outside the sandbox.
+
+Quality gates (run before calling a change done):
+
+```sh
+uv run ruff check   # lint
+uv run pytest       # CPU tests; GPU tests run only when a GPU is visible
+```
 
 ## The idea
 

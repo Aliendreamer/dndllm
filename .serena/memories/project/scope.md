@@ -6,6 +6,7 @@
   - **System-agnostic data pipeline**: reads "a book from system X", not hard-wired to `DndMcpAICsharpFun` formats.
   - **Tag every document and Q&A pair with system + edition** (e.g. `D&D 2014`, `D&D 2024`, `Cosmere`) so rules never mix. This also answers the earlier "2014 vs 2024" question: keep both, tagged.
   - **Tokenizer trained on all systems' text from day one** (D&D + Cosmere) — adding vocab later means retraining the tokenizer and re-tokenizing all data.
-- Cosmere source = **the Cosmere RPG rulebooks** (not the novels). User has them as digital books (PDFs); not yet extracted. Location not given yet.
+- The system is named **"Cosmere"** (not "Cosmere RPG" / "CosmereRpg") — use that name in tags, docs and code. Source = its rulebooks/game books (not the novels), in `Cosmere/` at the repo root (git-ignored, 156 files, 1.9 GB: rulebooks, adventures, plus maps/tokens/art/handouts/zips). Not yet extracted.
+- D&D books are in `D&D/` at the repo root (git-ignored, 405 files, 1.2 GB). Extracted D&D text also exists in `../DndMcpAICsharpFun/books/` (conversion-cache + canonical).
 - Open decision: start D&D-only vs extract Cosmere first (see conversation 2026-12-05).
 - Copyright: Cosmere books are copyrighted too — same local-only rule as D&D.

@@ -1,13 +1,12 @@
 # --- Source books: copyrighted, never committed ---
 /Cosmere/
-/D&D\ /
 /D&D/
 
 # --- Training data and outputs: local only (built from copyrighted books) ---
-data/
-runs/
-checkpoints/
-exports/
+/data/
+/runs/
+/checkpoints/
+/exports/
 *.pt
 *.pth
 *.ckpt

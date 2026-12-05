@@ -9,6 +9,8 @@ Decided one by one with the user on 2026-12-05. Convention: every decision recor
 - Chosen: **Python**.
 - Why: every ML tool, dataset, tokenizer and example (incl. Lyra) is Python; TorchSharp lags (no torch.compile, weak new-GPU support, no HF data tooling); llm.c too low-level to iterate; Rust training immature; JAX is TPU-oriented. C# may come in later only as a consumer of the finished model (via Ollama).
 
+- **Revised 2026-12-05 (Phase 0 findings):** Python is **uv-managed** (`python-preference = "only-managed"`, 3.12.13), not the distro Python — the distro 3.12 lacks `Python.h`, which torch.compile/Triton need (alternative was `sudo apt install python3.12-dev`; user chose uv-managed, no sudo). PyTorch **2.11.0+cu128** (index `pytorch-cu128`) supports sm_120; driver supports CUDA 13.3. GPU commands must run **outside the Claude sandbox** (WSL2 hides `/dev/dxg`). Measured: torch.compile ≈ +16% tokens/s on the 10.8M smoke model (310k vs 266k tok/s).
+
 ## 0b. License — Apache-2.0 (+ NOTICE)
 - Options: MIT | **Apache-2.0** | PolyForm Noncommercial (code) + custom "approval required" model license.
 - Chosen: **Apache-2.0**, NOTICE says it does not cover D&D material or anything trained on it.
@@ -77,7 +79,7 @@ Decided one by one with the user on 2026-12-05. Convention: every decision recor
 - Options:
   - A. D&D only now, Cosmere later — + fastest start. − tokenizer changes when Cosmere arrives → every model trained so far (incl. multi-day full run) must be retrained from scratch.
   - B. Fully extract Cosmere first — + clean from day one. − blocks all work on extraction.
-  - **C. Start with D&D + quick rough PDF-to-text dump of Cosmere RPG books only for tokenizer training** — + tokenizer knows Cosmere vocab from day one, no blocking; proper Cosmere extraction later, before Stage 2 (can reuse PCC's MinerU service / DndMcpAICsharpFun BookExtractor). − a little throwaway extraction work.
+  - **C. Start with D&D + quick rough PDF-to-text dump of the Cosmere books only for tokenizer training** — + tokenizer knows Cosmere vocab from day one, no blocking; proper Cosmere extraction later, before Stage 2 (can reuse PCC's MinerU service / DndMcpAICsharpFun BookExtractor). − a little throwaway extraction work.
 - Chosen: **C**. Why: a model is tied to its tokenizer for life; the tokenizer only needs raw text, and Cosmere isn't needed in training until Stage 2.
 - D&D needs no new extraction: reuse `DndMcpAICsharpFun/books/conversion-cache/*.json` (full text, MinerU/Marker) and `canonical/*.json` (18k entities) read-only; our pipeline does dedupe/cleanup. Check book coverage (some PDFs may lack a cache entry) in Phase 1.
 - **"Duplicates" means only the SAME PDF extracted twice** (same file hash, MinerU + Marker): PHB 2014, MM 2014, DMG 2014, Tasha's. Keep one extraction per file hash. **2014 and 2024 editions of the core books are different books and BOTH are kept**, tagged by edition (PHB 2014 ea22df5f / PHB 2024 f2ea7336; DMG 2014 fb470671 / DMG 2024 f2f3ede1; MM 2014 6514c87c / MM 2025 40120493). Never dedupe across editions. Unmapped cache f0d8eda7 ("Legal Information", 239k words) is likely the SRD.

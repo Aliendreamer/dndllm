@@ -1,0 +1,55 @@
+[project]
+name = "dndllm"
+version = "0.1.0"
+description = "Train our own tabletop-RPG language model from scratch on one 8 GB GPU."
+readme = "README.md"
+license = "Apache-2.0"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "numpy>=2.5.5",
+    "pyyaml>=6.0.4",
+    "torch>=2.11.0",
+]
+
+[project.scripts]
+dndllm = "dndllm.cli:main"
+
+[tool.uv]
+link-mode = "copy"
+# uv's own Python builds ship the C headers (Python.h) that torch.compile/Triton need;
+# the distro Python doesn't unless python3.12-dev is installed.
+python-preference = "only-managed"
+
+[[tool.uv.index]]
+name = "pytorch-cu128"
+url = "https://download.pytorch.org/whl/cu128"
+explicit = true
+
+[tool.uv.sources]
+torch = { index = "pytorch-cu128" }
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+markers = ["gpu: needs a visible CUDA GPU (skipped automatically when none is available)"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "ruff>=0.17.6",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/dndllm"]

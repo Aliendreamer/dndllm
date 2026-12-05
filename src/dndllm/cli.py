@@ -1,0 +1,92 @@
+"""Command-line entry point for dndllm.
+
+Heavy imports (torch) happen inside the handlers so `dndllm --help` stays fast.
+"""
+
+import argparse
+import json
+import sys
+from dataclasses import asdict
+from pathlib import Path
+
+NO_GPU_HINT = (
+    "CUDA not available: check the GPU (`dndllm gpu-check`), run outside the sandbox on WSL2, "
+    "or use --device cpu."
+)
+
+
+def _positive_int(value: str) -> int:
+    number = int(value)
+    if number < 1:
+        raise argparse.ArgumentTypeError("must be at least 1")
+    return number
+
+
+def _gpu_check(args: argparse.Namespace) -> int:
+    from dndllm.env import gpu_check
+
+    return gpu_check.run(json_output=args.json)
+
+
+def _smoke(args: argparse.Namespace) -> int:
+    from dndllm.smoke.train import NoGpuError, format_report, run_smoke
+
+    try:
+        result = run_smoke(
+            device=args.device,
+            steps=args.steps,
+            use_compile=args.compile,
+            seed=args.seed,
+            lr=args.lr,
+        )
+    except NoGpuError:
+        print(f"FAIL  {NO_GPU_HINT}")
+        return 1
+    except Exception as exc:  # broken GPU stack (arch, Triton, compiler…): one line, no traceback
+        first_line = f"{type(exc).__name__}: {exc}".splitlines()[0]
+        print(f"FAIL  {first_line}")
+        print("      run `dndllm gpu-check` for details, or try --no-compile / --device cpu")
+        return 1
+    print(format_report(result))
+    if args.out:
+        out = Path(args.out)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(json.dumps(asdict(result), indent=2) + "\n")
+        print(f"  summary written to {out}", file=sys.stderr)
+    return 0 if result.passed else 1
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="dndllm", description="Train and inspect our tabletop-RPG language model."
+    )
+    sub = parser.add_subparsers(dest="command", metavar="<command>")
+
+    gpu = sub.add_parser("gpu-check", help="check the GPU can train with our stack")
+    gpu.add_argument("--json", action="store_true", help="print one JSON object instead of a table")
+    gpu.set_defaults(handler=_gpu_check)
+
+    smoke = sub.add_parser("smoke", help="run a tiny end-to-end training smoke test")
+    smoke.add_argument("--device", choices=["cuda", "cpu"], default="cuda")
+    smoke.add_argument(
+        "--steps", type=_positive_int, default=None, help="override the preset's step count"
+    )
+    smoke.add_argument(
+        "--compile", action=argparse.BooleanOptionalAction, default=None,
+        help="use torch.compile (default: on for cuda, off for cpu)",
+    )
+    smoke.add_argument("--seed", type=int, default=0)
+    smoke.add_argument("--lr", type=float, default=None, help="override the preset's peak LR")
+    smoke.add_argument("--out", default=None, help="write a JSON summary here (use runs/...)")
+    smoke.set_defaults(handler=_smoke)
+
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    if args.command is None:
+        parser.print_help()
+        return 2
+    return args.handler(args)
