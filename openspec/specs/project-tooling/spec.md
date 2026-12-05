@@ -44,5 +44,5 @@ The project SHALL provide a lint command that checks all project Python code and
 Source books, processed data, run outputs, checkpoints and model weights SHALL be excluded from version control.
 
 #### Scenario: Generated outputs stay untracked
-- **WHEN** a smoke run or GPU check writes output files
+- **WHEN** a trial run or GPU check writes output files
 - **THEN** those files land in git-ignored locations and `git status` shows no new tracked candidates from them

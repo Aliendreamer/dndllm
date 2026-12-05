@@ -12,7 +12,7 @@ def test_help_lists_subcommands(capsys):
     assert exc.value.code == 0
     out = capsys.readouterr().out
     assert "gpu-check" in out
-    assert "smoke" in out
+    assert "trial-run" in out
 
 
 def test_no_subcommand_prints_help_and_fails(capsys):
@@ -25,4 +25,4 @@ def test_python_dash_m_runs_the_cli():
         [sys.executable, "-m", "dndllm", "--help"], capture_output=True, text=True, check=False
     )
     assert result.returncode == 0
-    assert "smoke" in result.stdout
+    assert "trial-run" in result.stdout

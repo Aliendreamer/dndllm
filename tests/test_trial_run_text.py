@@ -1,6 +1,6 @@
 import torch
 
-from dndllm.smoke.text import CharVocab, load_text
+from dndllm.trial_run.text import CharVocab, load_text
 
 
 def test_bundled_text_loads_without_source_header():

@@ -1,4 +1,4 @@
-"""The bundled public-domain text and a character-level vocabulary for the smoke run."""
+"""The bundled public-domain text and a character-level vocabulary for the trial run."""
 
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ _SOURCE_PREFIX = "# Source:"
 
 
 def load_text() -> str:
-    raw = resources.files("dndllm.smoke").joinpath("data/tiny.txt").read_text(encoding="utf-8")
+    raw = resources.files("dndllm.trial_run").joinpath("data/tiny.txt").read_text(encoding="utf-8")
     lines = raw.splitlines(keepends=True)
     while lines and lines[0].startswith(_SOURCE_PREFIX):
         lines.pop(0)

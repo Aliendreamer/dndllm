@@ -38,14 +38,14 @@ driver (developed on an RTX 5070 Laptop GPU under WSL2).
 ```sh
 uv sync                      # create .venv with the locked dependencies
 uv run dndllm gpu-check      # can this machine train with our stack?
-uv run dndllm smoke          # tiny training run on the GPU, must PASS
-uv run dndllm smoke --device cpu   # same on CPU, a few seconds
+uv run dndllm trial-run          # tiny training run on the GPU, must PASS
+uv run dndllm trial-run --device cpu   # same on CPU, a few seconds
 ```
 
 `gpu-check` tests CUDA, bf16, Flash Attention and `torch.compile` one by one
-and gives a hint for anything that fails. `smoke` trains a tiny throwaway
+and gives a hint for anything that fails. `trial-run` trains a tiny throwaway
 model on a bundled public-domain text and passes if the loss drops by at least
-30%. Add `--json` to `gpu-check`, or `--out runs/smoke.json` to `smoke`, for a
+30%. Add `--json` to `gpu-check`, or `--out runs/trial-run.json` to `trial-run`, for a
 machine-readable result.
 
 On WSL2, an AI agent's sandbox can hide the GPU. If `gpu-check` says CUDA is

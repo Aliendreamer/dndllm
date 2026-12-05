@@ -1,4 +1,4 @@
-"""A deliberately simple character-level transformer for the Phase 0 smoke run.
+"""A deliberately simple character-level transformer for the Phase 0 trial run.
 
 Throwaway: this is NOT the real model (that is the Qwen3-layout model in Phase 3).
 """
@@ -13,7 +13,7 @@ from torch import nn
 
 
 @dataclass(frozen=True)
-class SmokeConfig:
+class TrialRunConfig:
     n_layers: int
     d_model: int
     n_heads: int
@@ -24,9 +24,9 @@ class SmokeConfig:
 
 
 PRESETS = {
-    "gpu": SmokeConfig(n_layers=6, d_model=384, n_heads=6, context=256, batch_size=64,
+    "gpu": TrialRunConfig(n_layers=6, d_model=384, n_heads=6, context=256, batch_size=64,
                        steps=500, lr=1e-3),
-    "cpu": SmokeConfig(n_layers=2, d_model=64, n_heads=4, context=64, batch_size=16,
+    "cpu": TrialRunConfig(n_layers=2, d_model=64, n_heads=4, context=64, batch_size=16,
                        steps=150, lr=3e-3),
 }
 
@@ -55,7 +55,7 @@ class Block(nn.Module):
 
 
 class TinyLM(nn.Module):
-    def __init__(self, vocab_size: int, cfg: SmokeConfig) -> None:
+    def __init__(self, vocab_size: int, cfg: TrialRunConfig) -> None:
         super().__init__()
         self.tok = nn.Embedding(vocab_size, cfg.d_model)
         self.pos = nn.Embedding(cfg.context, cfg.d_model)

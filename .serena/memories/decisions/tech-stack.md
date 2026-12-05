@@ -86,3 +86,7 @@ Decided one by one with the user on 2026-12-05. Convention: every decision recor
 
 ## Still to decide
 - Phase 1: general corpus mix; 2014 vs 2024 edition handling; whether to add 5etools data; entity hold-out for honest quiz.
+
+Revised 2026-12-05: the Phase 0 smoke test is now called **trial run** (`dndllm trial-run`,
+package `dndllm/trial_run/`, spec `openspec/specs/trial-run/`), and the package moved out of
+`src/` to `dndllm/` at the repo root (user's choice; imports unchanged).

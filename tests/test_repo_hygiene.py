@@ -22,12 +22,12 @@ def _ignored(path: str) -> bool:
 
 @pytest.mark.parametrize(
     "path",
-    ["runs/smoke.json", "data/shard_000.bin", "checkpoints/step_1000.pt", "D&D/book.pdf",
+    ["runs/trial-run.json", "data/shard_000.bin", "checkpoints/step_1000.pt", "D&D/book.pdf",
      "Cosmere/book.pdf", "model.safetensors"],
 )
 def test_outputs_and_books_are_ignored(path):
     assert _ignored(path)
 
 
-def test_bundled_smoke_text_is_not_ignored():
-    assert not _ignored("src/dndllm/smoke/data/tiny.txt")
+def test_bundled_trial_run_text_is_not_ignored():
+    assert not _ignored("dndllm/trial_run/data/tiny.txt")

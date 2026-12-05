@@ -145,7 +145,7 @@
     "data/**",
     "runs/**",
     "checkpoints/**",
-    "src/dndllm/smoke/data/**",
+    "dndllm/trial_run/data/**",
     "openspec/changes/archive/**",
     ".serena/**",
     ".claude/**",

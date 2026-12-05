@@ -35,11 +35,11 @@ def _gpu_check(args: argparse.Namespace) -> int:
     return gpu_check.run(json_output=args.json)
 
 
-def _smoke(args: argparse.Namespace) -> int:
-    from dndllm.smoke.train import NoGpuError, format_report, run_smoke
+def _trial_run(args: argparse.Namespace) -> int:
+    from dndllm.trial_run.train import NoGpuError, format_report, run_trial
 
     try:
-        result = run_smoke(
+        result = run_trial(
             device=args.device,
             steps=args.steps,
             use_compile=args.compile,
@@ -140,19 +140,19 @@ def build_parser() -> argparse.ArgumentParser:
     gpu.add_argument("--json", action="store_true", help="print one JSON object instead of a table")
     gpu.set_defaults(handler=_gpu_check)
 
-    smoke = sub.add_parser("smoke", help="run a tiny end-to-end training smoke test")
-    smoke.add_argument("--device", choices=["cuda", "cpu"], default="cuda")
-    smoke.add_argument(
+    trial = sub.add_parser("trial-run", help="train a tiny throwaway model to check training works")
+    trial.add_argument("--device", choices=["cuda", "cpu"], default="cuda")
+    trial.add_argument(
         "--steps", type=_positive_int, default=None, help="override the preset's step count"
     )
-    smoke.add_argument(
+    trial.add_argument(
         "--compile", action=argparse.BooleanOptionalAction, default=None,
         help="use torch.compile (default: on for cuda, off for cpu)",
     )
-    smoke.add_argument("--seed", type=int, default=0)
-    smoke.add_argument("--lr", type=float, default=None, help="override the preset's peak LR")
-    smoke.add_argument("--out", default=None, help="write a JSON summary here (use runs/...)")
-    smoke.set_defaults(handler=_smoke)
+    trial.add_argument("--seed", type=int, default=0)
+    trial.add_argument("--lr", type=float, default=None, help="override the preset's peak LR")
+    trial.add_argument("--out", default=None, help="write a JSON summary here (use runs/...)")
+    trial.set_defaults(handler=_trial_run)
 
     corpus = sub.add_parser("corpus", help="build and inspect the general English corpus")
     corpus_sub = corpus.add_subparsers(dest="corpus_command", metavar="<action>", required=True)

@@ -1,6 +1,6 @@
 import torch
 
-from dndllm.smoke.model import PRESETS, TinyLM, lm_loss
+from dndllm.trial_run.model import PRESETS, TinyLM, lm_loss
 
 
 def test_presets_exist_and_cpu_is_smaller():

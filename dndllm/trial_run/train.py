@@ -1,4 +1,4 @@
-"""The Phase 0 smoke run: train TinyLM on the bundled text and check the loss goes down."""
+"""The Phase 0 trial run: train TinyLM on the bundled text and check the loss goes down."""
 
 from __future__ import annotations
 
@@ -8,8 +8,8 @@ from dataclasses import dataclass, replace
 
 import torch
 
-from dndllm.smoke.model import PRESETS, SmokeConfig, TinyLM, lm_loss
-from dndllm.smoke.text import CharVocab, load_text
+from dndllm.trial_run.model import PRESETS, TinyLM, TrialRunConfig, lm_loss
+from dndllm.trial_run.text import CharVocab, load_text
 
 PASS_RATIO = 0.7  # final val loss must be at most 70% of the initial loss
 WARMUP_FRACTION = 0.1
@@ -18,11 +18,11 @@ EVAL_BATCHES = 8
 
 
 class NoGpuError(RuntimeError):
-    """The smoke run was asked to use CUDA but no GPU is visible."""
+    """The trial run was asked to use CUDA but no GPU is visible."""
 
 
 @dataclass
-class SmokeResult:
+class TrialRunResult:
     device: str
     preset: str
     steps: int
@@ -53,7 +53,7 @@ def _lr_at(step: int, total: int, peak: float) -> float:
     return peak * (0.1 + 0.9 * 0.5 * (1 + math.cos(math.pi * progress)))
 
 
-def _batch(data: torch.Tensor, cfg: SmokeConfig, gen: torch.Generator):
+def _batch(data: torch.Tensor, cfg: TrialRunConfig, gen: torch.Generator):
     """Random windows of `context` tokens; one gather on data's device, no Python loop."""
     starts = torch.randint(0, len(data) - cfg.context - 1, (cfg.batch_size,), generator=gen)
     idx = starts.to(data.device)[:, None] + torch.arange(cfg.context, device=data.device)
@@ -73,13 +73,13 @@ def _eval_loss(model, data, cfg, autocast) -> float:
     return sum(losses) / len(losses)
 
 
-def run_smoke(
+def run_trial(
     device: str = "cuda",
     steps: int | None = None,
     use_compile: bool | None = None,
     seed: int = 0,
     lr: float | None = None,
-) -> SmokeResult:
+) -> TrialRunResult:
     on_gpu = device == "cuda"
     if on_gpu and not torch.cuda.is_available():
         raise NoGpuError("CUDA not available")
@@ -138,7 +138,7 @@ def run_smoke(
     tokens_per_sec = timed_tokens / max(time.perf_counter() - timed_start, 1e-9)
 
     final = _eval_loss(model, val_data, cfg, autocast)
-    return SmokeResult(
+    return TrialRunResult(
         device=device,
         preset=preset,
         steps=cfg.steps,
@@ -159,12 +159,12 @@ def run_smoke(
     )
 
 
-def format_report(r: SmokeResult) -> str:
+def format_report(r: TrialRunResult) -> str:
     def on_off(flag: bool) -> str:
         return "on" if flag else "off"
 
     return "\n".join([
-        f"dndllm smoke ({r.device}, preset {r.preset}, "
+        f"dndllm trial-run ({r.device}, preset {r.preset}, "
         f"{r.params / 1e6:.1f}M params, seed {r.seed})",
         f"  bf16 {on_off(r.bf16)} | sdpa {on_off(r.sdpa)} | compile {on_off(r.compiled)}",
         f"  steps {r.steps} | lr {r.lr:g}",
