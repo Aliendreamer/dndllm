@@ -65,6 +65,8 @@ To verify when building: that Lore entities really cover nearly all narrative te
 - Folder `Cosmere/` has **no Sanderson novels**: RPG material only (69 PDFs, 71 PNGs, 16 zips).
   `mistborn/` is a second download batch that also holds Stormlight books; its copies are
   owner-password protected (readable, pypdf needs `cryptography`).
+  Revised 2026-12-05: after the cleanup only `mistborn/CS007_GM_Rules_Overview.pdf` is encrypted;
+  it opens with an empty password and allows copying text (the protected duplicates were deleted).
 - Duplicates are mostly the same title in two releases (same page count, different hash), so
   file-hash dedupe is not enough: one chosen file per title.
 - User (2026-12-05): keep unique books only; anything we don't need may be removed from both

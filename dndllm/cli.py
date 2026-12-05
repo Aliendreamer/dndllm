@@ -98,7 +98,9 @@ def _corpus(args: argparse.Namespace) -> int:
     try:
         with fetch.HubFetcher(cfg.out_dir / "raw") as fetcher:
             build_corpus(
-                cfg, fetcher, sources=args.source,
+                cfg,
+                fetcher,
+                sources=args.source,
                 on_shard=lambda *shard: print(format_shard(*shard), flush=True),
             )
     except BuildError as exc:
@@ -113,9 +115,19 @@ def _corpus(args: argparse.Namespace) -> int:
 
 
 def _dnd(args: argparse.Namespace) -> int:
-    from dndllm.dnd.build import BuildError, build_documents
-    from dndllm.dnd.config import load_config
-    from dndllm.dnd.report import format_build
+    from dndllm.dnd import build, config, report
+
+    return _build_documents(args, config.load_config, build.build_documents, report.format_build)
+
+
+def _cosmere(args: argparse.Namespace) -> int:
+    from dndllm.cosmere import build, config, report
+
+    return _build_documents(args, config.load_config, build.build_documents, report.format_build)
+
+
+def _build_documents(args: argparse.Namespace, load_config, build_documents, format_build) -> int:
+    from dndllm.documents import BuildError
 
     cfg = _load_config(load_config, args.config)
     if isinstance(cfg, int):
@@ -123,7 +135,7 @@ def _dnd(args: argparse.Namespace) -> int:
     try:
         result = build_documents(cfg)
     except BuildError as exc:
-        return _fail(str(exc), f"fix {args.config} or the source folder; nothing was written")
+        return _fail(str(exc), f"fix {args.config} or the source folder; no documents were written")
     print(format_build(result, str(cfg.out_dir)))
     return 0
 
@@ -146,7 +158,9 @@ def build_parser() -> argparse.ArgumentParser:
         "--steps", type=_positive_int, default=None, help="override the preset's step count"
     )
     trial.add_argument(
-        "--compile", action=argparse.BooleanOptionalAction, default=None,
+        "--compile",
+        action=argparse.BooleanOptionalAction,
+        default=None,
         help="use torch.compile (default: on for cuda, off for cpu)",
     )
     trial.add_argument("--seed", type=int, default=0)
@@ -158,7 +172,9 @@ def build_parser() -> argparse.ArgumentParser:
     corpus_sub = corpus.add_subparsers(dest="corpus_command", metavar="<action>", required=True)
     build = corpus_sub.add_parser("build", help="download, clean and shard (resumes, extends)")
     build.add_argument(
-        "--source", action="append", choices=list(SOURCE_KINDS),
+        "--source",
+        action="append",
+        choices=list(SOURCE_KINDS),
         help="build only this source (repeatable; default: all)",
     )
     status = corpus_sub.add_parser("status", help="show progress; never touches the network")
@@ -172,6 +188,12 @@ def build_parser() -> argparse.ArgumentParser:
     dnd_build = dnd_sub.add_parser("build", help="entities → documents and hold-out sets (offline)")
     dnd_build.add_argument("--config", default="configs/dnd.yaml", help="D&D documents config")
     dnd_build.set_defaults(handler=_dnd)
+
+    cosmere = sub.add_parser("cosmere", help="build the Cosmere training documents from the PDFs")
+    cos_sub = cosmere.add_subparsers(dest="cosmere_command", metavar="<action>", required=True)
+    cos_build = cos_sub.add_parser("build", help="PDFs → section documents and hold-out sets")
+    cos_build.add_argument("--config", default="configs/cosmere.yaml", help="Cosmere config")
+    cos_build.set_defaults(handler=_cosmere)
 
     return parser
 

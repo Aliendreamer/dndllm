@@ -90,6 +90,28 @@ uv run dndllm dnd build   # offline, takes seconds; safe to re-run
   and later builds never change it. Delete `data/dnd/` only if you mean to draw new sets.
 - A new book file must be added to `configs/dnd.yaml` (mapped or skipped), or the build stops.
 
+### Build the Cosmere documents
+
+The Cosmere RPG PDFs in `Cosmere/` (local, read-only, never committed) become one training
+document per titled section in `data/cosmere/` (git-ignored), following `configs/cosmere.yaml`:
+
+```sh
+uv run dndllm cosmere build   # offline; the first run reads every PDF (~8 minutes), later runs
+                              # reuse data/cosmere/extract/ and take seconds
+```
+
+- Every document starts with a header naming the setting, the book and the section's heading
+  path, for example `Cosmere (Stormlight) · Stormlight Handbook · Character Creation › Step 3:
+  Attributes`; general material names no setting (`Cosmere · GM Rules Overview · …`).
+- Game icons become word tokens where they sit (`[1 action]`, `[reaction]`, `[opportunity]`):
+  from the books' accessibility labels, or from the icon's shape, learned from the labelled ones.
+  Shapes that match nothing are counted in the report.
+- Sections are cut at chapter, section and subsection headings (found by font size), and again at
+  minor headings when longer than about 1,500 tokens. Contents, index and credits are skipped;
+  running headers, page numbers, watermarks and drop caps are removed.
+- The hold-out sets work as for D&D (`validation.parquet`, the quiz set, `holdout.json`).
+- A new PDF must be added to `configs/cosmere.yaml` (mapped or skipped), or the build stops.
+
 Quality gates (run before calling a change done):
 
 ```sh

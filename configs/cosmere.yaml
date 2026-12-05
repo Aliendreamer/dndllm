@@ -1,0 +1,53 @@
+# Cosmere training documents from the RPG PDFs (see openspec/specs/cosmere-documents).
+# Decisions: Serena memories decisions/cosmere-extraction and decisions/phase-1-data (4, 5).
+#
+# Every PDF in source_dir (subfolders included) must be listed: mapped or skipped. The list order
+# is the build order: when two sections have the same cleaned text, the earlier book keeps it.
+
+source_dir: Cosmere        # read-only, never committed
+out_dir: data/cosmere      # git-ignored
+seed: 1234
+val_fraction: 0.02    # held out completely (validation loss)
+quiz_fraction: 0.05   # trained on, but never turned into Q&A (knowledge quiz)
+
+# Headings by font size (points). Levels: 1 chapter, 2 section, 3 subsection, 4 minor heading.
+# `font` must be part of the PDF font name; rules are tried from the largest size down.
+headings:
+  - {level: 1, min_size: 20}                              # chapter titles (23-24 pt)
+  - {level: 2, min_size: 17, font: PlantinMTPro}          # sections (18 pt)
+  - {level: 3, min_size: 15.5, font: PlantinMTPro}        # subsections (16 pt)
+  - {level: 4, min_size: 12.5, font: PlantinMTPro}        # minor headings (13-13.5 pt)
+  - {level: 4, min_size: 11.5, font: LaskiSans-Bold}      # box and talent titles (12 pt)
+cut_levels: 3        # chapter, section and subsection each start a document
+max_tokens: 1500     # longer sections are cut again at their minor headings
+
+skip_titles: [Contents, Table of Contents, Index, Glossary and Index, Acknowledgments, Credits]
+watermark_fonts: [MyriadPro-Regular]  # "CORE RULEBOOK VERSION", "ADVENTURE VERSION"
+logo_texts: ["mistborn®", "stormlight™", "stormlight™ stormlight™", "enjoy!"]  # logo and cover text set at heading size
+handwritten_fonts: [EmilyAustin, Shally]   # margin notes and example character sheets
+
+books:
+  # Stormlight: core and setting books
+  - {file: STC_Stormlight_Handbook_digital.pdf, key: stormlight-handbook, title: Stormlight Handbook, setting: Stormlight, book_kind: core}
+  - {file: STC_Stormlight_World_Guide_digital.pdf, key: stormlight-world-guide, title: Stormlight World Guide, setting: Stormlight, book_kind: setting}
+  - {file: STC_Welcome_to_Roshar_digital.pdf, key: welcome-to-roshar, title: Welcome to Roshar, setting: Stormlight, book_kind: setting}
+  - {file: SL015_Stormlight_Starter_Rules_digital.pdf, key: stormlight-starter-rules, title: Stormlight Starter Rules, setting: Stormlight, book_kind: supplement}
+  - {file: SL008 Advanced Adversaries digital.pdf, key: advanced-adversaries, title: Advanced Adversaries, setting: Stormlight, book_kind: supplement}
+  - {file: SL016_Stonewalkers_GM_Tools_digital.pdf, key: stonewalkers-gm-tools, title: Stonewalkers GM Tools, setting: Stormlight, book_kind: supplement}
+  # Stormlight: adventures
+  - {file: STC_Stonewalkers_adventure_digital.pdf, key: stonewalkers, title: Stonewalkers, setting: Stormlight, book_kind: adventure}
+  - {file: STC_Bridge_Nine_digital.pdf, key: bridge-nine, title: Bridge Nine, setting: Stormlight, book_kind: adventure}
+  - {file: STC_First_Step_digital.pdf, key: the-first-step, title: The First Step, setting: Stormlight, book_kind: adventure}
+  - {file: STC_Speak_the_Words_digital.pdf, key: speak-the-words, title: Speak the Words, setting: Stormlight, book_kind: adventure}
+  - {file: SL005 Stormlight Scenarios digital.pdf, key: stormlight-scenarios, title: Stormlight Scenarios, setting: Stormlight, book_kind: adventure}
+  # Stormlight: magazines
+  - {file: Chasmfiend1_magazine.pdf, key: chasmfiend-1, title: Chasmfiend Issue 1, setting: Stormlight, book_kind: magazine}
+  - {file: Chasmfiend2_magazine_digital_1.pdf, key: chasmfiend-2, title: Chasmfiend Issue 2, setting: Stormlight, book_kind: magazine}
+  # Mistborn
+  - {file: mistborn/Cosmere®_RPG_Mistborn®_Handbook.pdf, key: mistborn-handbook, title: Mistborn Handbook, setting: Mistborn, book_kind: core}
+  - {file: mistborn/Cosmere®_RPG_Mistborn®_World_Guide.pdf, key: mistborn-world-guide, title: Mistborn World Guide, setting: Mistborn, book_kind: setting}
+  - {file: mistborn/Cosmere®_RPG_Mistborn®_Welcome_to_Scadrial™.pdf, key: welcome-to-scadrial, title: Welcome to Scadrial, setting: Mistborn, book_kind: setting}
+  - {file: mistborn/MB003_Mistborn_Legacy.pdf, key: mistborn-legacy, title: Mistborn Legacy, setting: Mistborn, book_kind: adventure}
+  - {file: mistborn/MB017_Mistborn_Legacy_GM_Tools.pdf, key: mistborn-legacy-gm-tools, title: Mistborn Legacy GM Tools, setting: Mistborn, book_kind: supplement}
+  # general Cosmere material
+  - {file: mistborn/CS007_GM_Rules_Overview.pdf, key: gm-rules-overview, title: GM Rules Overview, setting: none, book_kind: core}
