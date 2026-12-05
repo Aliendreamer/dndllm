@@ -6,8 +6,18 @@ Train our own D&D language model **from scratch** on our own machine, the
 way [Lyra](https://github.com/luka0x12/Lyra) did on a single 8 GB GPU, and
 build the tools to watch it learn and judge the results.
 
-The end result is a model that writes in D&D voice and answers D&D
-questions (rules, monsters, spells, lore) in a chat.
+The end result is a model that writes in a tabletop-fantasy voice and
+answers questions about the systems it was trained on (rules, monsters,
+spells, lore) in a chat.
+
+**Scope:** the name is `dndllm`, but the model covers more than one game:
+
+- **D&D 5e, 2014 and 2024 rules** (first);
+- **Cosmere books** (next);
+- **other systems later**.
+
+The pipeline is built system-agnostic, so adding a system means adding a
+source, not changing code.
 
 Technology choices are still open. Each phase decides its own when we get
 there.
@@ -40,8 +50,16 @@ Set up the project skeleton, the environment, and GPU access.
 
 Get all the training text into a form the model can use.
 
+- Build a **system-agnostic** book pipeline: it reads "a book from
+  system X" (D&D 2014, D&D 2024, Cosmere, …), not a format hard-wired to
+  one source.
 - Prepare the D&D books: one clean copy per book (no duplicates), front
   matter and junk removed, and a held-out slice for validation.
+- Add the Cosmere books through the same pipeline. Open question: RPG
+  rulebooks, Sanderson novels, or both.
+- Tag every document and Q&A pair with its **system and edition** (for
+  example `D&D 2024`, `Cosmere`), so the model never mixes rules between
+  systems.
 - Get a general English corpus (on the order of billions of tokens).
 - Turn the structured entries into question-and-answer pairs for later.
 
@@ -50,8 +68,10 @@ with held-out validation sets.
 
 ### Phase 2: Tokenizer
 
-Train our own tokenizer on general text plus D&D text, so names like
-"Tiamat" and notation like "1d8" are handled well.
+Train our own tokenizer on general text plus **every system's text
+(D&D and Cosmere) from day one**, so names like "Tiamat", "Roshar" and
+"spren" and notation like "1d8" are handled well. Adding a system's text
+later would mean retraining the tokenizer and re-tokenizing all data.
 
 **Done when:** the tokenizer is trained, and all data is tokenized and
 stored ready for training.
@@ -114,6 +134,8 @@ evaluations.
 
 ### Later (optional)
 
+- More game systems through the same pipeline (re-tokenize if the new
+  system's vocabulary is poorly covered).
 - Better Q&A data (paraphrased or generated questions).
 - Longer context.
 - Hook the model into the `DndMcpAICsharpFun` app or its Grafana
@@ -125,6 +147,7 @@ evaluations.
   passes its checks.
 - **Trust the numbers.** Every metric has to be correct and comparable
   across runs.
-- **The D&D material stays private.** The books are copyrighted. Processed
+- **The source material stays private.** The D&D and Cosmere books are
+  copyrighted. Processed
   data, checkpoints and weights stay local and are never pushed or
   published. Only code and docs go in git.

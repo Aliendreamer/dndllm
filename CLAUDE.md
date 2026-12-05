@@ -1,7 +1,11 @@
 # dndllm
 
-Train our own D&D language model from scratch on one 8 GB GPU (RTX 5070 Laptop, WSL2), Lyra-style,
-plus our own tools to observe training. See `ROADMAP.md` for the goal and phases.
+Train our own tabletop-RPG language model from scratch on one 8 GB GPU (RTX 5070 Laptop, WSL2),
+Lyra-style, plus our own tools to observe training. Systems: D&D 5e 2014 + 2024 first, Cosmere next,
+others later — the pipeline is system-agnostic and every document/Q&A pair is tagged with its system
+and edition. The model uses the Qwen3 layout so it can be imported into Ollama. See `ROADMAP.md`
+for the goal and phases; stack decisions and their reasons are in the Serena memory
+`decisions/tech-stack`.
 
 - Work is planned and tracked with **OpenSpec** (`openspec/`): propose a change, apply it, archive it.
 - D&D source data lives read-only in `../DndMcpAICsharpFun/books/` — never modify it.

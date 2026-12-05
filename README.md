@@ -1,7 +1,29 @@
 # dndllm
 
-Train our own Dungeons & Dragons language model **from scratch** on a single
+Train our own tabletop-RPG language model **from scratch** on a single
 8 GB consumer GPU, and build the tools to watch it learn.
+
+## What the bot is
+
+A chat assistant for tabletop role-playing games, trained on the games'
+own books. You can ask it about rules, monsters, spells, items and lore,
+and it answers in the voice of the setting. It always knows which game and
+edition it's talking about.
+
+Systems it covers:
+
+| System | Status |
+|---|---|
+| D&D 5e, 2014 rules | first |
+| D&D 5e, 2024 rules | first |
+| Cosmere | next |
+| Other systems | later |
+
+The name is `dndllm` because D&D came first. The pipeline is
+system-agnostic: adding a game means adding its books as a new source.
+
+The finished model is importable into [Ollama](https://ollama.com) (Qwen3
+architecture, GGUF export), so other apps can use it.
 
 Inspired by [Lyra](https://github.com/luka0x12/Lyra), a 326M-parameter model
 pretrained from scratch on one RTX 3060 Ti.
@@ -10,15 +32,17 @@ pretrained from scratch on one RTX 3060 Ti.
 
 ## The idea
 
-A small model can't learn English from a few D&D books (~4M tokens), so
-training happens in three stages:
+A model starts out knowing nothing, not even English. A few game books
+(~4M tokens for 19 D&D books) are far too little to learn language from;
+the model would just memorize them. So training happens in three stages:
 
 1. **Pretrain** on general English text (billions of tokens) so it learns
    language.
-2. **Domain training** on D&D sourcebooks, mixed with some general text, so
-   it learns D&D content and voice.
-3. **Instruction tuning** on D&D question-and-answer pairs, so it answers
-   like an assistant.
+2. **Domain training** on the game books (D&D, Cosmere, …), mixed with some
+   general text, so it learns each system's content and voice.
+3. **Instruction tuning** on question-and-answer pairs tagged with their
+   system and edition, so it answers like an assistant and never mixes
+   rules between games.
 
 We prove the pipeline on a small model (~125M parameters) before the full
 Lyra-size run (~350M).
@@ -30,8 +54,8 @@ Part of the project is building our own tools to see what's happening:
 - a live training dashboard;
 - per-run metric logs;
 - sample generations at each checkpoint;
-- separate scores on general and D&D text;
-- a D&D quiz;
+- separate scores on general text and on each game system;
+- a rules quiz per system;
 - side-by-side run comparison.
 
 ## Hardware
