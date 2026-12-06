@@ -7,6 +7,8 @@ from typing import Any
 
 import yaml
 
+SHARE_TOLERANCE = 1e-6  # how far a set of shares may stray from adding up to exactly 1
+
 
 class ConfigError(ValueError):
     """A config is invalid; the message names the field."""
@@ -22,6 +24,20 @@ def seed(raw: dict) -> int:
     value = raw.get("seed", 0)
     if not isinstance(value, int) or isinstance(value, bool):
         raise ConfigError(f"seed must be a whole number, got {value!r}")
+    return value
+
+
+def whole(raw: dict, key: str, low: int, high: int | None = None) -> int:
+    """A whole number from `low` (to `high`, if given), not a bool."""
+    value = raw.get(key)
+    if (
+        not isinstance(value, int)
+        or isinstance(value, bool)
+        or value < low
+        or (high is not None and value > high)
+    ):
+        bound = f"from {low} to {high}" if high is not None else f"of at least {low}"
+        raise ConfigError(f"{key} must be a whole number {bound}, got {value!r}")
     return value
 
 

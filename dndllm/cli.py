@@ -186,6 +186,91 @@ def _qa(args: argparse.Namespace) -> int:
     return 0
 
 
+def _weights(value: str) -> tuple[float, ...]:
+    from dndllm.tokenizer.config import MAX_DOMAIN_WEIGHT  # light: no tokenizers import
+
+    try:
+        weights = tuple(float(w) for w in value.split(","))
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError("comma-separated numbers, e.g. 0,0.1,0.25") from exc
+    if not all(0 <= w <= MAX_DOMAIN_WEIGHT for w in weights):  # also rejects nan
+        raise argparse.ArgumentTypeError(f"each weight must be from 0 to {MAX_DOMAIN_WEIGHT}")
+    return weights
+
+
+def _tokenizer(args: argparse.Namespace) -> int:
+    from dndllm.tokenizer.config import load_config
+    from dndllm.tokenizer.inputs import InputError
+    from dndllm.tokenizer.report import compare_weights, format_report
+    from dndllm.tokenizer.train import TokenizerInUseError, train_tokenizer
+
+    cfg = _load_config(load_config, args.config)
+    if isinstance(cfg, int):
+        return cfg
+    untouched = "the current tokenizer is untouched"
+    try:
+        if args.tokenizer_command == "report":
+            report = compare_weights(cfg, args.weights, args.sample_chars)
+            print(json.dumps(report) if args.json else format_report(report))
+            return 0
+        print(f"dndllm tokenizer train → {cfg.tokenizer_dir} ({cfg.sample_chars:,} characters)")
+        meta = train_tokenizer(cfg, force=args.force)
+    except InputError as exc:
+        return _fail(str(exc), "nothing was changed")
+    except TokenizerInUseError as exc:
+        return _fail(str(exc), untouched)
+    except KeyboardInterrupt:
+        print(f"interrupted: {untouched}")
+        return 130
+    sizes = ", ".join(f"{s} {n:,}" for s, n in meta["sample_chars"].items())
+    print(f"  vocabulary {meta['vocab_size']:,}, {meta['seconds']:.0f}s")
+    print(f"  sample characters: {sizes}")
+    print(f"  fingerprint {meta['fingerprint'][:16]}")
+    return 0
+
+
+def _tokens(args: argparse.Namespace) -> int:
+    from dndllm.tokenizer.config import load_config
+    from dndllm.tokenizer.inputs import InputError
+    from dndllm.tokens.build import (
+        MissingTokenizerError,
+        TokensError,
+        token_status,
+        tokenize_all,
+    )
+    from dndllm.tokens.report import format_file, format_status
+
+    cfg = _load_config(load_config, args.config)
+    if isinstance(cfg, int):
+        return cfg
+    if args.tokens_command == "status":
+        status = token_status(cfg)
+        print(json.dumps(status) if args.json else format_status(status))
+        return 0
+    unknown = [s for s in args.source or () if s not in cfg.sources]
+    if unknown:
+        return _fail(f"unknown source(s): {', '.join(unknown)}", f"known: {', '.join(cfg.sources)}")
+    print(f"dndllm tokens build → {cfg.tokens_dir}")
+    # --retokenize wipes again on every run, so resuming one means dropping the flag.
+    resume = "re-run `dndllm tokens build` without --retokenize to resume (finished files are kept)"
+    try:
+        tokenize_all(
+            cfg,
+            sources=tuple(args.source) if args.source else None,
+            retokenize=args.retokenize,
+            on_file=lambda result: print(format_file(result), flush=True),
+        )
+    except MissingTokenizerError as exc:
+        return _fail(str(exc), "nothing was written")
+    except (InputError, TokensError) as exc:
+        return _fail(str(exc), "finished files are untouched")
+    except KeyboardInterrupt:
+        print(f"interrupted: {resume}")
+        return 130
+    print(format_status(token_status(cfg)))
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     from dndllm.corpus.sources import SOURCE_KINDS  # light: stdlib-only module
 
@@ -251,6 +336,41 @@ def build_parser() -> argparse.ArgumentParser:
     for action in (qa_build, qa_pilot):
         action.add_argument("--config", default="configs/qa.yaml", help="Q&A config file")
         action.set_defaults(handler=_qa)
+
+    tok = sub.add_parser("tokenizer", help="train our tokenizer and compare domain weights")
+    tok_sub = tok.add_subparsers(dest="tokenizer_command", metavar="<action>", required=True)
+    tok_train = tok_sub.add_parser("train", help="train on the configured sample and save it")
+    tok_train.add_argument(
+        "--force", action="store_true", help="replace a tokenizer that token files were made with"
+    )
+    tok_report = tok_sub.add_parser("report", help="compare domain weights on the validation sets")
+    tok_report.add_argument(
+        "--weights", type=_weights, default=None, help="e.g. 0,0.1,0.25 (default: the config's)"
+    )
+    tok_report.add_argument(
+        "--sample-chars", type=_positive_int, default=None, help="smaller sample for a quick look"
+    )
+    tok_report.add_argument("--json", action="store_true", help="print one JSON object")
+    for action in (tok_train, tok_report):
+        action.add_argument("--config", default="configs/tokenizer.yaml", help="tokenizer config")
+        action.set_defaults(handler=_tokenizer)
+
+    tokens = sub.add_parser("tokens", help="turn every document into uint16 token files")
+    tokens_sub = tokens.add_subparsers(dest="tokens_command", metavar="<action>", required=True)
+    tokens_build = tokens_sub.add_parser("build", help="tokenize every source (resumes, extends)")
+    tokens_build.add_argument(
+        "--source", action="append", help="tokenize only this source (repeatable; default: all)"
+    )
+    tokens_build.add_argument(
+        "--retokenize",
+        action="store_true",
+        help="delete a source's token files first, then redo them (resume one without this flag)",
+    )
+    tokens_status = tokens_sub.add_parser("status", help="exact documents and tokens per source")
+    tokens_status.add_argument("--json", action="store_true", help="print one JSON object")
+    for action in (tokens_build, tokens_status):
+        action.add_argument("--config", default="configs/tokenizer.yaml", help="tokenizer config")
+        action.set_defaults(handler=_tokens)
 
     return parser
 

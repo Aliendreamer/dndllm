@@ -70,3 +70,14 @@ Thumbs.db
 
 # git-crypt: the exported symmetric key unlocks the encrypted files; never commit it
 dndllmkey
+
+# Empty placeholders the Claude Code sandbox creates each session
+.claude/agents
+.claude/commands
+.claude/hooks
+.claude/output-styles
+.claude/routines
+.claude/workflows
+.claude/launch.json
+.claude/loop.md
+.claude/scheduled_tasks.json

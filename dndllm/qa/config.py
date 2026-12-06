@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from dndllm.config_util import ConfigError, check_keys, load_yaml, seed, text_field
+from dndllm.config_util import ConfigError, check_keys, load_yaml, seed, text_field, whole
 
 _TOP = {
     "dnd_config",
@@ -38,13 +38,6 @@ class QAConfig:
     pilot_sample: int  # documents in a pilot run
 
 
-def _whole(raw: dict, key: str, low: int) -> int:
-    value = raw.get(key)
-    if not isinstance(value, int) or isinstance(value, bool) or value < low:
-        raise ConfigError(f"{key} must be a whole number of at least {low}, got {value!r}")
-    return value
-
-
 def parse_config(raw: Any) -> QAConfig:
     if not isinstance(raw, dict):
         raise ConfigError("config: expected a mapping at the top level")
@@ -52,7 +45,7 @@ def parse_config(raw: Any) -> QAConfig:
     url = text_field(raw, "ollama_url", "config").rstrip("/")
     if not url.startswith(("http://", "https://")):
         raise ConfigError(f"config.ollama_url must start with http:// or https://, got {url!r}")
-    low, high = _whole(raw, "min_pairs", 1), _whole(raw, "max_pairs", 1)
+    low, high = whole(raw, "min_pairs", 1), whole(raw, "max_pairs", 1)
     if high < low:
         raise ConfigError(f"max_pairs ({high}) must not be below min_pairs ({low})")
     return QAConfig(
@@ -63,10 +56,10 @@ def parse_config(raw: Any) -> QAConfig:
         model=text_field(raw, "model", "config"),
         keep_alive=text_field(raw, "keep_alive", "config"),
         seed=seed(raw),
-        tokens_per_pair=_whole(raw, "tokens_per_pair", 1),
+        tokens_per_pair=whole(raw, "tokens_per_pair", 1),
         min_pairs=low,
         max_pairs=high,
-        pilot_sample=_whole(raw, "pilot_sample", 1),
+        pilot_sample=whole(raw, "pilot_sample", 1),
     )
 
 

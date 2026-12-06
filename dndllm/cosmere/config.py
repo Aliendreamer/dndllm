@@ -14,6 +14,7 @@ from dndllm.config_util import (
     load_yaml,
     seed,
     text_field,
+    whole,
 )
 
 BOOK_KINDS = ("core", "setting", "adventure", "supplement", "magazine")
@@ -68,13 +69,6 @@ class CosmereConfig:
     logo_texts: tuple[str, ...]
     handwritten_fonts: tuple[str, ...]
     books: tuple[BookConfig, ...]
-
-
-def _int(raw: dict, key: str, low: int, high: int) -> int:
-    value = raw.get(key)
-    if not isinstance(value, int) or isinstance(value, bool) or not low <= value <= high:
-        raise ConfigError(f"{key} must be a whole number from {low} to {high}, got {value!r}")
-    return value
 
 
 def _strings(raw: dict, key: str) -> tuple[str, ...]:
@@ -162,8 +156,8 @@ def parse_config(raw: Any) -> CosmereConfig:
         val_fraction=fraction(raw, "val_fraction"),
         quiz_fraction=fraction(raw, "quiz_fraction"),
         headings=tuple(headings),
-        cut_levels=_int(raw, "cut_levels", 1, MAX_LEVEL - 1),
-        max_tokens=_int(raw, "max_tokens", 1, 1_000_000),
+        cut_levels=whole(raw, "cut_levels", 1, MAX_LEVEL - 1),
+        max_tokens=whole(raw, "max_tokens", 1, 1_000_000),
         skip_titles=tuple(t.lower() for t in lists["skip_titles"]),
         watermark_fonts=lists["watermark_fonts"],
         logo_texts=lists["logo_texts"],

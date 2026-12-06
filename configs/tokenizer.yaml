@@ -1,0 +1,48 @@
+# Tokenizer and token files (Phase 2, change phase-2-tokenizer).
+# Decisions: Serena memories decisions/tech-stack (#2, #5, #8) and decisions/phase-2-tokenizer.
+
+vocab_size: 32768                 # 2^15; fits uint16 token files
+sample_chars: 1_000_000_000       # characters of text the tokenizer learns from
+seed: 1234
+
+# Share of the sample taken from D&D + Cosmere documents (repeated as needed).
+# Natural share would be ~0.2%; 0.10 gives domain names whole tokens (decision 1: B).
+domain_weight: 0.10
+
+# How the rest of the sample is split between the general sources (same mix as the corpus).
+general_shares:
+  fineweb_edu: 0.7
+  cosmopedia: 0.2
+  gutenberg: 0.1
+
+corpus_dir: data/corpus           # <source>/{train,val}-NNNNN.parquet
+domain_dirs:                      # documents.parquet (train + quiz), validation.parquet
+  dnd: data/dnd
+  cosmere: data/cosmere
+
+tokenizer_dir: data/tokenizer
+tokens_dir: data/tokens
+
+# `dndllm tokenizer report`: one tokenizer per weight, compared on the validation sets.
+report_weights: [0.0, 0.10, 0.25]
+report_terms:
+  - Roshar
+  - spren
+  - Stormlight
+  - Radiant
+  - Kaladin
+  - Allomancy
+  - Scadrial
+  - Tiamat
+  - Mordenkainen
+  - Strahd
+  - beholder
+  - mind flayer
+  - Bigby's Hand
+  - Eldritch Blast
+  - 1d8+5
+  - 2d6 + 3
+  - DC 15
+  - +2 longsword
+  - 60 ft.
+  - Armor Class 18

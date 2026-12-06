@@ -12,10 +12,9 @@ from typing import Any
 
 import yaml
 
-from dndllm.config_util import ConfigError, check_keys, seed
+from dndllm.config_util import SHARE_TOLERANCE, ConfigError, check_keys, seed
 from dndllm.corpus.sources import SOURCE_KINDS
 
-SHARE_TOLERANCE = 1e-6
 REVISION = re.compile(r"[0-9a-f]{40}")  # pinned commit, never a branch like "main"
 
 

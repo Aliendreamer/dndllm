@@ -144,6 +144,31 @@ uv run ruff check   # lint
 uv run pytest       # CPU tests; GPU tests run only when a GPU is visible
 ```
 
+### Train the tokenizer and build the token files
+
+Our own byte-level BPE tokenizer (32,768 tokens) learns from about 1 GB of text: the general
+corpus at 70/20/10 plus D&D and Cosmere text boosted to 10%, so names like "Roshar" and
+"Tiamat" get whole tokens. It splits text like Qwen2 (every digit its own token, so "1d8" stays
+clean) and reserves `<|endoftext|>`, `<|im_start|>` and `<|im_end|>`. Settings live in
+`configs/tokenizer.yaml`; everything it writes is under git-ignored `data/`.
+
+```sh
+uv run dndllm tokenizer report   # compare domain weights 0 / 0.10 / 0.25 (one training each)
+uv run dndllm tokenizer train    # train and save to data/tokenizer/ (minutes)
+uv run dndllm tokens build       # every document → uint16 token files in data/tokens/
+uv run dndllm tokens status      # exact documents and tokens per source and split
+```
+
+- Order: build the corpus, D&D and Cosmere documents first; then report, train, build tokens.
+- The report trains one full-size tokenizer per weight; for a quick look use
+  `--sample-chars 100000000` (a tenth of the sample).
+- Token files are one set per source (FineWeb-Edu, Cosmopedia, Gutenberg, D&D, Cosmere), so the
+  training mix is chosen at training time. About 2 bytes per token: ~6 GB for the 3B stage.
+- `tokens build` takes roughly 30–60 minutes on 12 threads, CPU only. Stop it any time; running
+  it again resumes from the last finished file, and a grown corpus only adds its new shards.
+- Token files remember the tokenizer that made them. After retraining the tokenizer
+  (`tokenizer train --force`), rebuild them with `tokens build --retokenize`.
+
 ## The idea
 
 A model starts out knowing nothing, not even English. A few game books
