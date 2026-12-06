@@ -71,7 +71,7 @@ uv run dndllm corpus status   # progress per source; never touches the network
 ### Build the D&D documents
 
 The reviewed D&D entities from the C# project (`../DndMcpAICsharpFun/books/canonical/`,
-read-only) become one training document each in `data/dnd/` (git-ignored), following
+read-only) become one training document each in `data/dnd/` (committed encrypted), following
 `configs/dnd.yaml`:
 
 ```sh
@@ -93,7 +93,7 @@ uv run dndllm dnd build   # offline, takes seconds; safe to re-run
 ### Build the Cosmere documents
 
 The Cosmere RPG PDFs in `Cosmere/` (local, read-only, never committed) become one training
-document per titled section in `data/cosmere/` (git-ignored), following `configs/cosmere.yaml`:
+document per titled section in `data/cosmere/` (committed encrypted), following `configs/cosmere.yaml`:
 
 ```sh
 uv run dndllm cosmere build   # offline; the first run reads every PDF (~8 minutes), later runs
@@ -115,7 +115,7 @@ uv run dndllm cosmere build   # offline; the first run reads every PDF (~8 minut
 ### Build the question-and-answer pairs
 
 Pairs for instruction tuning come from the D&D and Cosmere documents (build both first), following
-`configs/qa.yaml`. They are written to `data/qa/` (git-ignored). Book text goes only to the local
+`configs/qa.yaml`. They are written to `data/qa/` (committed encrypted). Book text goes only to the local
 Ollama named in the config, never to a cloud API.
 
 ```sh
@@ -150,7 +150,8 @@ Our own byte-level BPE tokenizer (32,768 tokens) learns from about 1 GB of text:
 corpus at 70/20/10 plus D&D and Cosmere text boosted to 10%, so names like "Roshar" and
 "Tiamat" get whole tokens. It splits text like Qwen2 (every digit its own token, so "1d8" stays
 clean) and reserves `<|endoftext|>`, `<|im_start|>` and `<|im_end|>`. Settings live in
-`configs/tokenizer.yaml`; everything it writes is under git-ignored `data/`.
+`configs/tokenizer.yaml`; the tokenizer is committed encrypted in `data/tokenizer/`, and the token files stay
+local in git-ignored `data/tokens/`.
 
 ```sh
 uv run dndllm tokenizer report   # compare domain weights 0 / 0.10 / 0.25 (one training each)
@@ -205,11 +206,17 @@ Part of the project is building our own tools to see what's happening:
 
 ## Data and copyright
 
-The D&D material comes from commercial sourcebooks and is used for personal
-training only. Source data, processed datasets, checkpoints and model weights
-are **never committed or published**: they live in git-ignored folders
-(`data/`, `runs/`, `checkpoints/`). Only code, configs and docs are in this
-repository.
+The D&D and Cosmere material comes from commercial sourcebooks and is used for
+personal training only. It is **never committed or published readable**:
+
+- **Encrypted in the repo** (git-crypt, see `.gitattributes`): the 5etools source
+  JSON in `sources/5etools/` and the built documents and tokenizer in `data/dnd/`,
+  `data/dnd_5etools/`, `data/cosmere/`, `data/qa/` and `data/tokenizer/`. Without the key they are binary
+  blobs. After cloning, unlock them with `git-crypt unlock <key file>`.
+- **Local only, git-ignored**: the book PDFs, the general corpus (`data/corpus/`,
+  downloadable again), token files (`data/tokens/`, rebuilt in minutes), the
+  Cosmere extraction cache, runs, checkpoints and model weights. Weights are
+  backed up outside the repo and never pushed anywhere.
 
 ## How we work
 

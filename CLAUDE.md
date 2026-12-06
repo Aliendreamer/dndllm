@@ -9,8 +9,11 @@ for the goal and phases; stack decisions and their reasons are in the Serena mem
 
 - Work is planned and tracked with **OpenSpec** (`openspec/`): propose a change, apply it, archive it.
 - D&D source data lives read-only in `../DndMcpAICsharpFun/books/` — never modify it.
-- The books are copyrighted: processed data (`data/`), runs, checkpoints and weights stay local and
-  git-ignored. Only code, configs and docs are committed.
+- The books are copyrighted. Source data (`sources/`) and the built documents and tokenizer
+  (`data/dnd`, `data/dnd_5etools`, `data/cosmere`, `data/qa`, `data/tokenizer`) are committed
+  **only encrypted** with git-crypt (`.gitattributes`; unlock with `git-crypt unlock <key>`). Never add a data path without
+  a git-crypt rule. The corpus, token files, extraction caches, runs, checkpoints and model weights
+  stay local and git-ignored; weights are backed up off the repo, never pushed anywhere.
 
 <!-- setup-flow:start -->
 ## MANDATORY workflow

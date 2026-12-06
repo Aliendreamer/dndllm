@@ -3,7 +3,15 @@
 /D&D/
 
 # --- Training data and outputs: local only (built from copyrighted books) ---
-/data/
+# Built documents and the tokenizer are committed, encrypted by git-crypt (.gitattributes).
+# The corpus, token files and extraction caches stay local: large and rebuildable.
+/data/*
+!/data/dnd/
+!/data/dnd_5etools/
+!/data/cosmere/
+!/data/qa/
+!/data/tokenizer/
+/data/cosmere/extract/
 /runs/
 /checkpoints/
 /exports/
@@ -16,6 +24,10 @@
 *.npz
 *.arrow
 *.parquet
+!/data/dnd/*.parquet
+!/data/dnd_5etools/*.parquet
+!/data/cosmere/*.parquet
+!/data/qa/*.parquet
 
 # --- Experiment logs ---
 wandb/
