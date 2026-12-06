@@ -140,6 +140,52 @@ def _build_documents(args: argparse.Namespace, load_config, build_documents, for
     return 0
 
 
+QA_RESUME = "stored replies are kept: run the same command again to continue"
+
+
+def _qa_progress(done: int, total: int, doc: dict) -> None:
+    if done % 100 == 0 or done == total:
+        print(f"  {done:,}/{total:,} documents", file=sys.stderr, flush=True)
+
+
+def _qa(args: argparse.Namespace) -> int:
+    from dndllm.config_util import ConfigError
+    from dndllm.documents import BuildError
+    from dndllm.qa import client as qa_client
+    from dndllm.qa.config import load_config
+
+    cfg = _load_config(load_config, args.config)
+    if isinstance(cfg, int):
+        return cfg
+    model = qa_client.OllamaClient(
+        cfg.ollama_url, cfg.model, keep_alive=cfg.keep_alive, seed=cfg.seed
+    )
+    try:
+        if args.qa_command == "pilot":
+            from dndllm.qa.pilot import PILOT_FILE, format_pilot, run_pilot
+
+            result = run_pilot(cfg, model, sample=args.sample)
+            print(format_pilot(result, str(cfg.out_dir / PILOT_FILE)))
+        else:
+            from dndllm.qa.build import build_pairs
+            from dndllm.qa.report import format_build
+
+            built = build_pairs(cfg, model, on_progress=_qa_progress)
+            print(format_build(built, str(cfg.out_dir)))
+    except qa_client.ModelError as exc:
+        return _fail(str(exc), f"check Ollama and ollama_url in {args.config}; {QA_RESUME}")
+    except (BuildError, ConfigError, FileNotFoundError) as exc:
+        return _fail(str(exc), f"fix {args.config} or the document builds; no pairs were written")
+    except OSError as exc:  # disk full, permissions… while storing replies or writing pairs
+        return _fail(
+            f"{type(exc).__name__}: {exc}", f"check disk space and permissions; {QA_RESUME}"
+        )
+    except KeyboardInterrupt:
+        print(f"interrupted: {QA_RESUME}")
+        return 130
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     from dndllm.corpus.sources import SOURCE_KINDS  # light: stdlib-only module
 
@@ -194,6 +240,17 @@ def build_parser() -> argparse.ArgumentParser:
     cos_build = cos_sub.add_parser("build", help="PDFs → section documents and hold-out sets")
     cos_build.add_argument("--config", default="configs/cosmere.yaml", help="Cosmere config")
     cos_build.set_defaults(handler=_cosmere)
+
+    qa = sub.add_parser("qa", help="question-and-answer pairs from the documents (local model)")
+    qa_sub = qa.add_subparsers(dest="qa_command", metavar="<action>", required=True)
+    qa_build = qa_sub.add_parser("build", help="templates + model pairs for every document")
+    qa_pilot = qa_sub.add_parser("pilot", help="a small sample to read, with speed and estimate")
+    qa_pilot.add_argument(
+        "--sample", type=_positive_int, default=None, help="documents (default: the config's)"
+    )
+    for action in (qa_build, qa_pilot):
+        action.add_argument("--config", default="configs/qa.yaml", help="Q&A config file")
+        action.set_defaults(handler=_qa)
 
     return parser
 

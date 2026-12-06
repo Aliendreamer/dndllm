@@ -79,8 +79,17 @@ def largest_remainder(total: int, counts: dict[str, int]) -> dict[str, int]:
     return share
 
 
-def _rank(seed: int, doc_id: str) -> str:
-    return hashlib.sha256(f"{seed}:{doc_id}".encode()).hexdigest()
+def rank(seed: int, key: str) -> str:
+    """A seeded, stable sort key: the same seed always orders the same keys the same way."""
+    return hashlib.sha256(f"{seed}:{key}".encode()).hexdigest()
+
+
+PATH_SEP = " › "  # between the headings of a section document's name
+
+
+def chapter(doc: dict) -> str:
+    """A section document's top heading (its chapter)."""
+    return doc["name"].split(PATH_SEP)[0]
 
 
 def _pick(docs: list[dict], size: int, seed: int, stratum: Stratum) -> list[str]:
@@ -91,7 +100,7 @@ def _pick(docs: list[dict], size: int, seed: int, stratum: Stratum) -> list[str]
     split = largest_remainder(size, {k: len(ds) for k, ds in groups.items()})
     picked = []
     for key, ds in groups.items():
-        ranked = sorted(ds, key=lambda d: _rank(seed, d["id"]))
+        ranked = sorted(ds, key=lambda d: rank(seed, d["id"]))
         picked += [d["id"] for d in ranked[: split[key]]]
     return picked
 
@@ -143,7 +152,7 @@ def _existing_assignments(out_dir: Path, settings: HoldoutSettings) -> dict[str,
     return assignments
 
 
-def _write_table(path: Path, rows: list[dict]) -> None:
+def write_table(path: Path, rows: list[dict]) -> None:
     table = pa.Table.from_pylist(rows, schema=SCHEMA)
     write_atomic(path, lambda p: pq.write_table(table, p, compression="zstd"))
 
@@ -166,7 +175,7 @@ def write_documents(
     for d in docs:
         d["holdout"] = assignments[d["id"]]
     out_dir.mkdir(parents=True, exist_ok=True)
-    _write_table(out_dir / DOCUMENTS, [d for d in docs if d["holdout"] != VAL])
-    _write_table(out_dir / VALIDATION, [d for d in docs if d["holdout"] == VAL])
+    write_table(out_dir / DOCUMENTS, [d for d in docs if d["holdout"] != VAL])
+    write_table(out_dir / VALIDATION, [d for d in docs if d["holdout"] == VAL])
     write_json(out_dir / HOLDOUT, {**asdict(settings), "assignments": assignments})
     return missing

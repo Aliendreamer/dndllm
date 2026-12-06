@@ -16,14 +16,13 @@ from dndllm.cosmere.config import BookConfig, CosmereConfig
 from dndllm.cosmere.extract import BookExtract, ExtractRules, Signature, Slot, extract_book
 from dndllm.cosmere.pdf import read_pages
 from dndllm.cosmere.sections import Section, SectionRules, split_sections
-from dndllm.documents import BuildError, HoldoutSettings, write_documents
+from dndllm.documents import PATH_SEP, BuildError, HoldoutSettings, chapter, write_documents
 from dndllm.io import write_json
 from dndllm.text import est_tokens, text_sha1
 
 SYSTEM = "Cosmere"
 SOURCE = "cosmere"
 NO_SETTING = "none"  # general Cosmere material: the header names no setting
-PATH_SEP = " › "
 MIN_VOTES, MIN_AGREEMENT = 3, 0.9  # a shape signature is learned from labelled icons (D4)
 _SLUG = re.compile(r"[^a-z0-9]+")
 
@@ -159,10 +158,6 @@ class BuildResult:
     missing: list[str]  # assigned before, no longer in the books
 
 
-def _chapter(doc: dict) -> str:
-    return doc["name"].split(PATH_SEP)[0]
-
-
 def build_documents(cfg: CosmereConfig) -> BuildResult:
     """Extract (cached), learn the icon catalog, cut sections, write documents and hold-outs."""
     books = mapped_books(cfg)
@@ -189,7 +184,7 @@ def build_documents(cfg: CosmereConfig) -> BuildResult:
             docs.append(_document(book, section, document_id(book.key, section.path, used), body))
         counts[book.key] = stats
     settings = HoldoutSettings(cfg.seed, cfg.val_fraction, cfg.quiz_fraction)
-    missing = write_documents(cfg.out_dir, docs, settings, stratum=_chapter)
+    missing = write_documents(cfg.out_dir, docs, settings, stratum=chapter)
     for d in docs:
         counts[d["book"]][d["holdout"]] += 1
     return BuildResult(docs=docs, books=counts, catalog=catalog, missing=missing)

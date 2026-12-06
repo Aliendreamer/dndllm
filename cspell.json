@@ -164,7 +164,21 @@
     "pdfs",
     "rects",
     "subfolders",
-    "warcamp"
+    "warcamp",
+    "capitalised",
+    "Capitalised",
+    "etools",
+    "ministral",
+    "NFKC",
+    "normalisation",
+    "normalised",
+    "personalcommandcenter",
+    "sandboxed",
+    "aeiou",
+    "normalise",
+    "psionics",
+    "Spellcaster",
+    "symbolised"
   ],
   "ignorePaths": [
     ".git/**",

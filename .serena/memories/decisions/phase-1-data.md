@@ -137,3 +137,30 @@ Built from the 18,043 entities, ~3 per entity ≈ 50k pairs for SFT; quiz-set en
 
 Why D: wrong stat facts hurt most and templates make them exact; lore/rules need an LLM; C breaks
 the copyright rule.
+
+Revised 2026-12-06 (qa-generation change):
+- Scope **A: D&D and Cosmere in one change**, one generator and one run. Cosmere sections have no
+  structured fields, so they get LLM pairs only (no templates).
+- Model: the **Mistral already loaded in PCC Ollama** (user: same quality as qwen3:8b, faster),
+  not qwen3:8b; unloading Mistral would stop the user's other projects. Model name is config.
+  Exact tag: `ministral-3-text:8b` (5.2 GB) in container `personalcommandcenter-ollama-1`.
+  `http://ollama.pcc.localhost` answered "Bad Gateway" on 2026-12-06 (container up): the
+  Traefik route needs fixing, or dndllm needs another address, before generation runs.
+- Answer check **A: quote-backed** (2026-12-06). The model returns question, answer and the
+  sentence it used, copied word for word; keep the pair only if that sentence is in the source and
+  every number, dice expression and capitalised name in the answer is in the source. No judge
+  pass. Rejected: B (model judges its own pair: 2x GPU, approves its own errors), C (A then B).
+- Pairs per document **B: scaled by length**, 1 per ~150 tokens, min 1, max 6 (config numbers)
+  ≈ 39k LLM pairs (D&D 28.9k, Cosmere 10.5k) + D&D template pairs. Rejected A (fixed 3, ≈58k):
+  pads short entries with repeats/trivia, skims long sections. Validation docs get none.
+- Template pairs **A: one per filled field** (≈40k), with three improvements (user's persona
+  idea, 2026-12-06): a `style` column (`stat` for templates, `explain` for LLM pairs) so SFT puts a
+  persona/instruction line on stat pairs and the default persona stays natural; full-sentence
+  answers with varied wording; a template pair is kept only if its value appears in the document
+  text. Rejected B (≤3 fields per entity): fewer drilled stats, and style conditioning removes its
+  main argument. Template fields: Monster, Spell, MagicItem, God, Race, Weapon, Armor, Feat,
+  Background, Item, Trap; Lore and Rule have free text only.
+- Settled as calls: output in git-ignored data/qa/ (train pairs and quiz test pairs in separate
+  files); pairs carry system/edition/setting/book columns, rendering into the prompt is SFT's job;
+  per-document cache keyed by text + prompt version + model, resumable; ~50-document pilot for the
+  user to read and a speed measurement before the full run; Ollama address is config.

@@ -1,0 +1,20 @@
+# Question-and-answer pairs from the D&D and Cosmere documents (see openspec/specs/qa-pairs).
+# Decisions: Serena memory decisions/phase-1-data, decision 6 and its 2026-12-06 revisions.
+#
+# Reads the documents of both builds (run `dndllm dnd build` and `dndllm cosmere build` first).
+# Validation documents get no pairs; quiz documents get test-only pairs in quiz.parquet.
+# Book text goes only to the local Ollama below, never to a cloud API.
+
+dnd_config: configs/dnd.yaml          # its out_dir holds the documents; its source_dir the fields
+cosmere_config: configs/cosmere.yaml
+out_dir: data/qa                      # git-ignored
+
+ollama_url: http://172.18.0.10:11434  # container IP: the PCC Traefik route gives Bad Gateway; changes if the container is recreated
+model: ministral-3-text:8b
+keep_alive: 10m                       # Ollama unloads the model this long after the last request
+seed: 1234
+
+tokens_per_pair: 150   # one model-written pair per ~150 document tokens ...
+min_pairs: 1           # ... at least this many per document
+max_pairs: 6           # ... and at most this many
+pilot_sample: 50       # documents in `dndllm qa pilot`

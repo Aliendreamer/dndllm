@@ -112,6 +112,31 @@ uv run dndllm cosmere build   # offline; the first run reads every PDF (~8 minut
 - The hold-out sets work as for D&D (`validation.parquet`, the quiz set, `holdout.json`).
 - A new PDF must be added to `configs/cosmere.yaml` (mapped or skipped), or the build stops.
 
+### Build the question-and-answer pairs
+
+Pairs for instruction tuning come from the D&D and Cosmere documents (build both first), following
+`configs/qa.yaml`. They are written to `data/qa/` (git-ignored). Book text goes only to the local
+Ollama named in the config, never to a cloud API.
+
+```sh
+uv run dndllm qa pilot    # ~50 documents: read data/qa/pilot.txt, see the speed and the estimate
+uv run dndllm qa build    # every document; resumable, so stop it any time and run it again
+```
+
+- **Template pairs** state D&D stat facts (AC, CR, spell level, range, rarity, …) as full
+  sentences. A pair is kept only if its value appears in the document text (`style: stat`).
+- **Model pairs** come from the local model, about one per 150 document tokens (1 to 6). Each
+  answer comes with the sentence it was taken from. A pair is kept only if that sentence is in the
+  document, and every number, dice expression and name in the answer is too (`style: explain`).
+- Validation documents get no pairs. Quiz documents get pairs in `quiz.parquet`, which is a test
+  set only and is never trained on. Training pairs are in `pairs.parquet`.
+- Every model reply is stored in `data/qa/cache/replies.jsonl` as soon as it arrives. A rerun only
+  asks for documents without a reply, and a new prompt version, model or model setting asks again.
+  A broken or cut-off reply is not stored, so the next run asks for it again. Server errors and
+  timeouts are retried twice before the build stops.
+- Generation needs the GPU (about a day for everything), so don't run it while training. Commands
+  that reach Ollama must run outside the agent sandbox.
+
 Quality gates (run before calling a change done):
 
 ```sh
