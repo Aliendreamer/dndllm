@@ -243,3 +243,46 @@ def test_status_survives_a_deleted_token_file(cfg) -> None:
     (cfg.tokens_dir / "dnd" / "train-00000.bin").unlink()
     rows = token_status(cfg)["rows"]
     assert next(r for r in rows if (r["source"], r["split"]) == ("dnd", "train"))["bytes"] == 0
+
+
+def _with_5etools(cfg):
+    """The same config plus a `dnd_5etools` domain source (a copy of the D&D fixture documents)."""
+    import shutil
+    from dataclasses import replace
+
+    folder = cfg.domain_dirs["dnd"].parent / "dnd_5etools"
+    shutil.copytree(cfg.domain_dirs["dnd"], folder)
+    return replace(cfg, domain_dirs={**cfg.domain_dirs, "dnd_5etools": folder})
+
+
+def test_5etools_source_splits(cfg) -> None:
+    from dndllm.tokenizer.inputs import input_files
+
+    files = {(f.split, f.path.name) for f in input_files(_with_5etools(cfg), "dnd_5etools")}
+    assert files == {("train", "documents.parquet"), ("val", "validation.parquet")}
+
+
+def test_missing_5etools_input_names_its_build_command(cfg) -> None:
+    from dataclasses import replace
+
+    from dndllm.tokenizer.inputs import InputError, input_files
+
+    empty = cfg.domain_dirs["dnd"].parent / "nothing"
+    cfg = replace(cfg, domain_dirs={**cfg.domain_dirs, "dnd_5etools": empty})
+    with pytest.raises(InputError, match="dndllm 5etools build"):
+        input_files(cfg, "dnd_5etools")
+
+
+def test_new_source_alone_leaves_the_others_untouched(cfg) -> None:
+    tokenize_all(cfg)
+    before = _bins(cfg)
+    cfg = _with_5etools(cfg)
+    results = tokenize_all(cfg, sources=("dnd_5etools",))
+    assert {r["file"] for r in results} == {"dnd_5etools/train-00000", "dnd_5etools/val-00000"}
+    after = _bins(cfg)
+    assert {k: v for k, v in after.items() if not k.startswith("dnd_5etools/")} == before
+    index = json.loads(after["dnd_5etools/index.json"])
+    assert (
+        index["tokenizer_fingerprint"]
+        == json.loads(before["dnd/index.json"])["tokenizer_fingerprint"]
+    )

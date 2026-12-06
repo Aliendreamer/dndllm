@@ -112,6 +112,30 @@ uv run dndllm cosmere build   # offline; the first run reads every PDF (~8 minut
 - The hold-out sets work as for D&D (`validation.parquet`, the quiz set, `holdout.json`).
 - A new PDF must be added to `configs/cosmere.yaml` (mapped or skipped), or the build stops.
 
+### Build the D&D documents from 5etools
+
+The 5etools books and adventures in `sources/5etools/` (v2.28.0, committed encrypted; unlock the
+checkout first) become one training document per titled section in `data/dnd_5etools/` (committed
+encrypted), following `configs/5etools.yaml`:
+
+```sh
+uv run dndllm 5etools build                         # offline, a few seconds
+uv run dndllm tokens build --source dnd_5etools     # its token files, with the current tokenizer
+```
+
+- This adds the 98 adventures and the books the canonical entities do not cover. The 18 books
+  `dndllm dnd build` already reads, the adventures printed inside them, the DM screens and the
+  Rick and Morty book are skipped. Every 5etools source must be listed in the config (mapped or
+  skipped), or the build stops.
+- 5etools markup becomes plain text (`{@creature goblin|MM|goblins}` → `goblins`). Lists and
+  tables become text lines, and embedded stat blocks become `Stat block: <name>`. Unknown markup
+  is kept as text and counted in the report.
+- Headers name the setting unless it is the Multiverse, for example `D&D 5e (Ravenloft) · Curse
+  of Strahd · Chapter 3: The Village of Barovia › Areas of the Village`.
+- Every document is tagged edition `both`; `source_edition` is 2024 for material published from
+  the 2024 Player's Handbook (2024-09-17) onward, 2014 before.
+- The hold-out sets work as for D&D and Cosmere.
+
 ### Build the question-and-answer pairs
 
 Pairs for instruction tuning come from the D&D and Cosmere documents (build both first), following

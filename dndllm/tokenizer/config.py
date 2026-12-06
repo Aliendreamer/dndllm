@@ -14,7 +14,11 @@ from dndllm.corpus.sources import SOURCE_KINDS
 from dndllm.tokens.index import MAX_VOCAB
 
 # Each domain source and the command that builds its documents.
-DOMAIN_BUILD = {"dnd": "dndllm dnd build", "cosmere": "dndllm cosmere build"}
+DOMAIN_BUILD = {
+    "dnd": "dndllm dnd build",
+    "dnd_5etools": "dndllm 5etools build",
+    "cosmere": "dndllm cosmere build",
+}
 SPECIAL_TOKENS = ("<|endoftext|>", "<|im_start|>", "<|im_end|>")
 MIN_VOCAB = 256 + len(SPECIAL_TOKENS)  # the byte alphabet plus the reserved markers
 MAX_DOMAIN_WEIGHT = 0.5

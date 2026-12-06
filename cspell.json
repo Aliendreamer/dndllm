@@ -189,7 +189,14 @@
     "memmaps",
     "retokenize",
     "tofile",
-    "Ελληνικά"
+    "Ελληνικά",
+    "fivetools",
+    "Barovia",
+    "scaledice",
+    "scaledamage",
+    "atkr",
+    "statblock",
+    "Zarovich"
   ],
   "ignorePaths": [
     ".git/**",

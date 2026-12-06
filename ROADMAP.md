@@ -34,6 +34,19 @@ there.
   Lyra used 6.4B. So general text teaches the model language, and the
   books teach it D&D.
 
+## Next step (resume here)
+
+The OpenSpec change `5etools-documents` is built and checked, but not yet archived or
+committed. The user approved the spot-check documents on 2026-12-06. What is left, in order:
+
+1. Run `uv run dndllm tokens build --source dnd_5etools` (CPU, about a minute; writes only
+   `data/tokens/dnd_5etools/`). Check `dndllm tokens status` shows it done and the other
+   sources unchanged, and put the token counts in the change's `notes.md` (task 6.4).
+2. Simplify, then review the code (`dndllm/fivetools/`, the CLI command, the tests).
+3. Re-run the gates. Report to the user with a file-by-file guide to the code.
+4. After the user approves: archive the change, then commit. The new
+   `sources/5etools/*.json` and `data/dnd_5etools/` are encrypted by git-crypt.
+
 ## Phases
 
 ### Phase 0: Foundations
@@ -137,6 +150,10 @@ evaluations.
 - More game systems through the same pipeline (re-tokenize if the new
   system's vocabulary is poorly covered).
 - Better Q&A data (paraphrased or generated questions).
+- **To discuss:** stat blocks of the creatures that appear only in adventures. The 5etools
+  adventures name 672 embedded stat blocks (`Stat block: <name>`). Their full text is in the
+  5etools bestiary, which we do not read yet. Most of these creatures (goblins, wights, …) are
+  already in the canonical D&D data, so only the adventure-only ones would add anything.
 - Longer context.
 - Hook the model into the `DndMcpAICsharpFun` app or its Grafana
   monitoring.

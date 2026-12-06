@@ -1,0 +1,176 @@
+# D&D documents from the 5etools books and adventures (see openspec/changes/5etools-documents).
+#
+# Every book and adventure in the 5etools indexes must be listed: mapped (setting, book_kind,
+# optional title; default title is the 5etools name) or skipped with a reason. The list order
+# is the build order: when two sections have the same text, the earlier source keeps it.
+# Book kinds: core, supplement, setting, adventure, extra (cookbooks, card guides, crochet, …).
+
+source_dir: sources/5etools   # 5etools v2.28.0, committed git-crypt encrypted; read-only
+out_dir: data/dnd_5etools     # committed git-crypt encrypted
+seed: 1234
+val_fraction: 0.02    # held out completely (validation loss)
+quiz_fraction: 0.05   # trained on, but never turned into Q&A (knowledge quiz)
+max_tokens: 1500      # longer sections are cut again at their titled entries
+
+sources:
+  # books, by publication date
+  - {id: "PHB", skip: "covered by the canonical entities (configs/dnd.yaml)"}  # Player's Handbook (2014)
+  - {id: "MM", skip: "covered by the canonical entities (configs/dnd.yaml)"}  # Monster Manual (2014)
+  - {id: "DMG", skip: "covered by the canonical entities (configs/dnd.yaml)"}  # Dungeon Master's Guide (2014)
+  - {id: "Screen", skip: "DM screen: rules summaries repeated from the core books"}  # Dungeon Master's Screen
+  - {id: "SCAG", skip: "covered by the canonical entities (configs/dnd.yaml)"}  # Sword Coast Adventurer's Guide
+  - {id: "PS-Z", setting: "Zendikar", book_kind: setting}  # Plane Shift: Zendikar
+  - {id: "PS-I", setting: "Innistrad", book_kind: setting}  # Plane Shift: Innistrad
+  - {id: "AL", setting: "Forgotten Realms", book_kind: extra}  # Adventurers League
+  - {id: "VGM", setting: "Multiverse", book_kind: supplement}  # Volo's Guide to Monsters
+  - {id: "PS-K", setting: "Kaladesh", book_kind: setting}  # Plane Shift: Kaladesh
+  - {id: "PS-A", setting: "Amonkhet", book_kind: setting}  # Plane Shift: Amonkhet
+  - {id: "OGA", setting: "Multiverse", book_kind: supplement}  # One Grung Above
+  - {id: "XGE", skip: "covered by the canonical entities (configs/dnd.yaml)"}  # Xanathar's Guide to Everything
+  - {id: "PS-X", setting: "Ixalan", book_kind: setting}  # Plane Shift: Ixalan
+  - {id: "MTF", skip: "covered by the canonical entities (configs/dnd.yaml)"}  # Mordenkainen's Tome of Foes
+  - {id: "PS-D", setting: "Dominaria", book_kind: setting}  # Plane Shift: Dominaria
+  - {id: "GGR", skip: "covered by the canonical entities (configs/dnd.yaml)"}  # Guildmasters' Guide to Ravnica
+  - {id: "SAC", setting: "Multiverse", book_kind: extra}  # Sage Advice Compendium (2014)
+  - {id: "AI", setting: "Forgotten Realms", book_kind: supplement}  # Acquisitions Incorporated
+  - {id: "AWM", setting: "Multiverse", book_kind: extra}  # Adventure with Muk
+  - {id: "ERLW", skip: "covered by the canonical entities (configs/dnd.yaml)"}  # Eberron: Rising from the Last War
+  - {id: "RMR", skip: "Rick and Morty: a joke rehash of the basic rules"}  # Dungeons & Dragons vs. Rick and Morty: Basic Rules
+  - {id: "EGW", skip: "covered by the canonical entities (configs/dnd.yaml)"}  # Explorer's Guide to Wildemount
+  - {id: "MOT", setting: "Theros", book_kind: setting}  # Mythic Odysseys of Theros
+  - {id: "ScreenDungeonKit", skip: "DM screen: rules summaries repeated from the core books"}  # Dungeon Master's Screen: Dungeon Kit
+  - {id: "HF", setting: "Multiverse", book_kind: extra}  # Heroes' Feast
+  - {id: "ScreenWildernessKit", skip: "DM screen: rules summaries repeated from the core books"}  # Dungeon Master's Screen: Wilderness Kit
+  - {id: "TCE", skip: "covered by the canonical entities (configs/dnd.yaml)"}  # Tasha's Cauldron of Everything
+  - {id: "MGELFT", setting: "Multiverse", book_kind: supplement}  # Muk's Guide to Everything He Learned From Tasha
+  - {id: "VRGR", skip: "covered by the canonical entities (configs/dnd.yaml)"}  # Van Richten's Guide to Ravenloft
+  - {id: "DoD", setting: "Feywild", book_kind: supplement}  # Domains of Delight
+  - {id: "MaBJoV", setting: "Multiverse", book_kind: supplement}  # Minsc and Boo's Journal of Villainy
+  - {id: "FTD", skip: "covered by the canonical entities (configs/dnd.yaml)"}  # Fizban's Treasury of Dragons
+  - {id: "SCC", skip: "covered by the canonical entities (configs/dnd.yaml)"}  # Strixhaven: A Curriculum of Chaos
+  - {id: "MPMM", skip: "covered by the canonical entities (configs/dnd.yaml)"}  # Mordenkainen Presents: Monsters of the Multiverse
+  - {id: "TD", setting: "Multiverse", book_kind: extra}  # Tarot Deck
+  - {id: "AAG", setting: "Spelljammer", book_kind: setting}  # Astral Adventurer's Guide
+  - {id: "BAM", setting: "Spelljammer", book_kind: setting}  # Boo's Astral Menagerie
+  - {id: "ScreenSpelljammer", skip: "DM screen: rules summaries repeated from the core books"}  # Dungeon Master's Screen: Spelljammer
+  - {id: "HAT-TG", setting: "Multiverse", book_kind: supplement}  # Thieves' Gallery
+  - {id: "BGG", skip: "covered by the canonical entities (configs/dnd.yaml)"}  # Bigby Presents: Glory of the Giants
+  - {id: "MCV4EC", setting: "Eldraine", book_kind: supplement}  # Monstrous Compendium Volume 4: Eldraine Creatures
+  - {id: "MPP", setting: "Planescape", book_kind: setting}  # Morte's Planar Parade
+  - {id: "SatO", setting: "Planescape", book_kind: setting}  # Sigil and the Outlands
+  - {id: "AATM", setting: "Planescape", book_kind: supplement}  # Adventure Atlas: The Mortuary
+  - {id: "HFFotM", setting: "Multiverse", book_kind: extra}  # Heroes' Feast Flavors of the Multiverse
+  - {id: "BMT", setting: "Multiverse", book_kind: supplement}  # The Book of Many Things
+  - {id: "DMTCRG", setting: "Multiverse", book_kind: extra}  # The Deck of Many Things: Card Reference Guide
+  - {id: "PaF", setting: "Multiverse", book_kind: extra}  # Puncheons and Flagons
+  - {id: "XPHB", skip: "covered by the canonical entities (configs/dnd.yaml)"}  # Player's Handbook (2024)
+  - {id: "XDMG", skip: "covered by the canonical entities (configs/dnd.yaml)"}  # Dungeon Master's Guide (2024)
+  - {id: "XScreen", skip: "DM screen: rules summaries repeated from the core books"}  # Dungeon Master's Screen (2024)
+  - {id: "XMM", skip: "covered by the canonical entities (configs/dnd.yaml)"}  # Monster Manual (2025)
+  - {id: "XSAC", setting: "Multiverse", book_kind: extra}  # Sage Advice Compendium (2025)
+  - {id: "ABH", setting: "Forgotten Realms", book_kind: supplement}  # Astarion's Book of Hungers
+  - {id: "FRAiF", setting: "Forgotten Realms", book_kind: setting}  # Forgotten Realms: Adventures in Faerûn
+  - {id: "FRHoF", setting: "Forgotten Realms", book_kind: setting}  # Forgotten Realms: Heroes of Faerûn
+  - {id: "NF", setting: "Forgotten Realms", book_kind: setting}  # Netheril's Fall
+  - {id: "LFL", setting: "Lorwyn", book_kind: setting}  # Lorwyn: First Light
+  - {id: "EFA", setting: "Eberron", book_kind: setting}  # Eberron: Forge of the Artificer
+  - {id: "CaBoMP", setting: "Multiverse", book_kind: extra}  # Crochet: A Book of Many Patterns
+  # adventures, by publication date
+  - {id: "LMoP", setting: "Forgotten Realms", book_kind: adventure}  # Lost Mine of Phandelver
+  - {id: "HotDQ", setting: "Forgotten Realms", book_kind: adventure}  # Hoard of the Dragon Queen
+  - {id: "RoT", setting: "Forgotten Realms", book_kind: adventure}  # Rise of Tiamat
+  - {id: "PotA", setting: "Forgotten Realms", book_kind: adventure}  # Princes of the Apocalypse
+  - {id: "OotA", setting: "Forgotten Realms", book_kind: adventure}  # Out of the Abyss
+  - {id: "CoS", setting: "Ravenloft", book_kind: adventure}  # Curse of Strahd
+  - {id: "SKT", setting: "Forgotten Realms", book_kind: adventure}  # Storm King's Thunder
+  - {id: "TftYP-AtG", setting: "Greyhawk", book_kind: adventure}  # Tales from the Yawning Portal: Against the Giants
+  - {id: "TftYP-DiT", setting: "Forgotten Realms", book_kind: adventure}  # Tales from the Yawning Portal: Dead in Thay
+  - {id: "TftYP-TFoF", setting: "Multiverse", book_kind: adventure}  # Tales from the Yawning Portal: The Forge of Fury
+  - {id: "TftYP-THSoT", setting: "Greyhawk", book_kind: adventure}  # Tales from the Yawning Portal: The Hidden Shrine of Tamoachan
+  - {id: "TftYP-TSC", setting: "Multiverse", book_kind: adventure}  # Tales from the Yawning Portal: The Sunless Citadel
+  - {id: "TftYP-ToH", setting: "Greyhawk", book_kind: adventure}  # Tales from the Yawning Portal: Tomb of Horrors
+  - {id: "TftYP-WPM", setting: "Greyhawk", book_kind: adventure}  # Tales from the Yawning Portal: White Plume Mountain
+  - {id: "ToA", setting: "Forgotten Realms", book_kind: adventure}  # Tomb of Annihilation
+  - {id: "TTP", setting: "Forgotten Realms", book_kind: adventure}  # The Tortle Package
+  - {id: "TLK", setting: "Forgotten Realms", book_kind: adventure}  # The Lost Kenku
+  - {id: "XMtS", setting: "Ixalan", book_kind: adventure}  # X Marks the Spot
+  - {id: "WDH", setting: "Forgotten Realms", book_kind: adventure}  # Waterdeep: Dragon Heist
+  - {id: "LLK", setting: "Forgotten Realms", book_kind: adventure}  # Lost Laboratory of Kwalish
+  - {id: "WDMM", setting: "Forgotten Realms", book_kind: adventure}  # Waterdeep: Dungeon of the Mad Mage
+  - {id: "KKW", skip: "printed inside GGR, which the canonical entities cover"}  # Krenko's Way
+  - {id: "AZfyT", setting: "Ravnica", book_kind: adventure}  # A Zib for Your Thoughts
+  - {id: "GoS", setting: "Greyhawk", book_kind: adventure}  # Ghosts of Saltmarsh
+  - {id: "HftT", setting: "Stranger Things", book_kind: adventure}  # Hunt for the Thessalhydra
+  - {id: "OoW", setting: "Forgotten Realms", book_kind: adventure}  # The Orrery of the Wanderer
+  - {id: "DIP", setting: "Forgotten Realms", book_kind: adventure}  # Essentials Kit: Dragon of Icespire Peak
+  - {id: "DC", setting: "Forgotten Realms", book_kind: adventure}  # Essentials Kit: Divine Contention
+  - {id: "SDW", setting: "Forgotten Realms", book_kind: adventure}  # Essentials Kit: Sleeping Dragon's Wake
+  - {id: "SLW", setting: "Forgotten Realms", book_kind: adventure}  # Essentials Kit: Storm Lord's Wrath
+  - {id: "BGDIA", setting: "Forgotten Realms", book_kind: adventure}  # Baldur's Gate: Descent Into Avernus
+  - {id: "LR", setting: "Forgotten Realms", book_kind: adventure}  # Locathah Rising
+  - {id: "IMR", setting: "Multiverse", book_kind: adventure}  # Infernal Machine Rebuild
+  - {id: "EFR", skip: "printed inside ERLW, which the canonical entities cover"}  # Eberron: Forgotten Relics
+  - {id: "RMBRE", skip: "Rick and Morty adventure"}  # The Lost Dungeon of Rickedness: Big Rick Energy
+  - {id: "DD", skip: "printed inside EGW, which the canonical entities cover"}  # Wildemount: Dangerous Designs
+  - {id: "FS", skip: "printed inside EGW, which the canonical entities cover"}  # Wildemount: Frozen Sick
+  - {id: "ToR", skip: "printed inside EGW, which the canonical entities cover"}  # Wildemount: Tide of Retribution
+  - {id: "US", skip: "printed inside EGW, which the canonical entities cover"}  # Wildemount: Unwelcome Spirits
+  - {id: "MOT-NSS", setting: "Theros", book_kind: adventure}  # Theros: No Silent Secret
+  - {id: "IDRotF", setting: "Forgotten Realms", book_kind: adventure}  # Icewind Dale: Rime of the Frostmaiden
+  - {id: "CM", setting: "Forgotten Realms", book_kind: adventure}  # Candlekeep Mysteries
+  - {id: "HoL", skip: "printed inside VRGR, which the canonical entities cover"}  # Ravenloft: The House of Lament
+  - {id: "RtG", setting: "Multiverse", book_kind: adventure}  # Return to the Glory
+  - {id: "AitFR-ISF", setting: "Forgotten Realms", book_kind: adventure}  # Adventures in the Forgotten Realms: In Scarlet Flames
+  - {id: "AitFR-THP", setting: "Forgotten Realms", book_kind: adventure}  # Adventures in the Forgotten Realms: The Hidden Page
+  - {id: "AitFR-AVT", setting: "Forgotten Realms", book_kind: adventure}  # Adventures in the Forgotten Realms: A Verdant Tomb
+  - {id: "AitFR-DN", setting: "Forgotten Realms", book_kind: adventure}  # Adventures in the Forgotten Realms: Deepest Night
+  - {id: "AitFR-FCD", setting: "Forgotten Realms", book_kind: adventure}  # Adventures in the Forgotten Realms: From Cyan Depths
+  - {id: "NRH-ASS", setting: "Multiverse", book_kind: adventure}  # NERDS Restoring Harmony: A Sticky Situation
+  - {id: "NRH-AT", setting: "Multiverse", book_kind: adventure}  # NERDS Restoring Harmony: Adventure Together
+  - {id: "NRH-AVitW", setting: "Multiverse", book_kind: adventure}  # NERDS Restoring Harmony: A Voice in the Wilderness
+  - {id: "NRH-AWoL", setting: "Multiverse", book_kind: adventure}  # NERDS Restoring Harmony: A Web of Lies
+  - {id: "NRH-CoI", setting: "Multiverse", book_kind: adventure}  # NERDS Restoring Harmony: Circus of Illusion
+  - {id: "NRH-TCMC", setting: "Multiverse", book_kind: adventure}  # NERDS Restoring Harmony: The Candy Mountain Caper
+  - {id: "NRH-TLT", setting: "Multiverse", book_kind: adventure}  # NERDS Restoring Harmony: The Lost Tomb
+  - {id: "WBtW", setting: "Feywild", book_kind: adventure}  # The Wild Beyond the Witchlight
+  - {id: "SCC-ARiR", skip: "printed inside SCC, which the canonical entities cover"}  # Strixhaven: A Reckoning in Ruins
+  - {id: "SCC-CK", skip: "printed inside SCC, which the canonical entities cover"}  # Strixhaven: Campus Kerfuffle
+  - {id: "SCC-HfMT", skip: "printed inside SCC, which the canonical entities cover"}  # Strixhaven: Hunt for Mage Tower
+  - {id: "SCC-TMM", skip: "printed inside SCC, which the canonical entities cover"}  # Strixhaven: The Magister's Masquerade
+  - {id: "CRCotN", setting: "Exandria", book_kind: adventure}  # Critical Role: Call of the Netherdeep
+  - {id: "JttRC", setting: "Multiverse", book_kind: adventure}  # Journeys through the Radiant Citadel
+  - {id: "DoSI", setting: "Forgotten Realms", book_kind: adventure}  # Dragons of Stormwreck Isle
+  - {id: "SjA", setting: "Spelljammer", book_kind: adventure}  # Spelljammer Academy
+  - {id: "LoX", setting: "Spelljammer", book_kind: adventure}  # Light of Xaryxis
+  - {id: "DSotDQ", setting: "Dragonlance", book_kind: adventure}  # Dragonlance: Shadow of the Dragon Queen
+  - {id: "KftGV", setting: "Multiverse", book_kind: adventure}  # Keys from the Golden Vault
+  - {id: "GotSF", setting: "Multiverse", book_kind: adventure}  # Giants of the Star Forge
+  - {id: "PaBTSO", setting: "Forgotten Realms", book_kind: adventure}  # Phandelver and Below: The Shattered Obelisk
+  - {id: "LK", setting: "Minecraft", book_kind: adventure}  # Lightning Keep
+  - {id: "ToFW", setting: "Planescape", book_kind: adventure}  # Turn of Fortune's Wheel
+  - {id: "CoA", setting: "Multiverse", book_kind: adventure}  # Chains of Asmodeus
+  - {id: "PiP", setting: "Multiverse", book_kind: adventure}  # Peril in Pinebrook
+  - {id: "HFStCM", setting: "Multiverse", book_kind: adventure}  # Heroes' Feast: Saving the Children's Menu
+  - {id: "DitLCoT", setting: "Greyhawk", book_kind: adventure}  # Descent into the Lost Caverns of Tsojcanth
+  - {id: "LRDT", setting: "Multiverse", book_kind: adventure}  # Red Dragon's Tale: A LEGO Adventure
+  - {id: "VNotEE", setting: "Multiverse", book_kind: adventure}  # Vecna: Nest of the Eldritch Eye
+  - {id: "VEoR", setting: "Multiverse", book_kind: adventure}  # Vecna: Eve of Ruin
+  - {id: "QftIS", setting: "Multiverse", book_kind: adventure}  # Quests from the Infinite Staircase
+  - {id: "UtHftLH", setting: "Multiverse", book_kind: adventure}  # Uni and the Hunt for the Lost Horn
+  - {id: "ScoEE", setting: "Forgotten Realms", book_kind: adventure}  # Scions of Elemental Evil
+  - {id: "HBTD", setting: "Multiverse", book_kind: adventure}  # Hold Back The Dead
+  - {id: "BQGT", setting: "Multiverse", book_kind: adventure}  # Borderlands Quest: Goblin Trouble
+  - {id: "DrDe-ACfaS", setting: "Multiverse", book_kind: adventure}  # Dragon Delves: A Copper for a Song
+  - {id: "DrDe-BD", setting: "Multiverse", book_kind: adventure}  # Dragon Delves: Baker's Doesn't
+  - {id: "DrDe-BtS", setting: "Multiverse", book_kind: adventure}  # Dragon Delves: Before the Storm
+  - {id: "DrDe-DaS", setting: "Multiverse", book_kind: adventure}  # Dragon Delves: Death at Sunset
+  - {id: "DrDe-DotSC", setting: "Multiverse", book_kind: adventure}  # Dragon Delves: Dragons of the Sandstone City
+  - {id: "DrDe-FWtVC", setting: "Multiverse", book_kind: adventure}  # Dragon Delves: For Whom the Void Calls
+  - {id: "DrDe-SD", setting: "Multiverse", book_kind: adventure}  # Dragon Delves: Shivering Death
+  - {id: "DrDe-TDoN", setting: "Multiverse", book_kind: adventure}  # Dragon Delves: The Dragon of Najkir
+  - {id: "DrDe-TFV", setting: "Multiverse", book_kind: adventure}  # Dragon Delves: The Forbidden Vale
+  - {id: "DrDe-TWoO", setting: "Multiverse", book_kind: adventure}  # Dragon Delves: The Will of Orcus
+  - {id: "HotB", setting: "Multiverse", book_kind: adventure}  # Heroes of the Borderlands
+  - {id: "WttHC", setting: "Stranger Things", book_kind: adventure}  # Stranger Things: Welcome to the Hellfire Club
+  - {id: "FRAiF-TLLoL", setting: "Forgotten Realms", book_kind: adventure}  # The Lost Library of Lethchauntos
+  - {id: "FFotR", setting: "Eberron", book_kind: adventure}  # Fated Flight of the Recluse

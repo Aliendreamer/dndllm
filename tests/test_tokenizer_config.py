@@ -38,8 +38,10 @@ def test_repo_config_loads() -> None:
     assert cfg.vocab_size == 32768
     assert cfg.domain_weight == pytest.approx(0.1)
     assert set(cfg.general_shares) == {"fineweb_edu", "cosmopedia", "gutenberg"}
-    assert set(cfg.domain_dirs) == {"dnd", "cosmere"}
-    assert cfg.sources == ("fineweb_edu", "cosmopedia", "gutenberg", "dnd", "cosmere")
+    assert set(cfg.domain_dirs) == {"dnd", "dnd_5etools", "cosmere"}
+    assert cfg.sources == (
+        "fineweb_edu", "cosmopedia", "gutenberg", "dnd", "dnd_5etools", "cosmere"
+    )  # fmt: skip
 
 
 def test_valid_config() -> None:

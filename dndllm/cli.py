@@ -126,6 +126,12 @@ def _cosmere(args: argparse.Namespace) -> int:
     return _build_documents(args, config.load_config, build.build_documents, report.format_build)
 
 
+def _fivetools(args: argparse.Namespace) -> int:
+    from dndllm.fivetools import build, config, report
+
+    return _build_documents(args, config.load_config, build.build_documents, report.format_build)
+
+
 def _build_documents(args: argparse.Namespace, load_config, build_documents, format_build) -> int:
     from dndllm.documents import BuildError
 
@@ -325,6 +331,12 @@ def build_parser() -> argparse.ArgumentParser:
     cos_build = cos_sub.add_parser("build", help="PDFs → section documents and hold-out sets")
     cos_build.add_argument("--config", default="configs/cosmere.yaml", help="Cosmere config")
     cos_build.set_defaults(handler=_cosmere)
+
+    five = sub.add_parser("5etools", help="build D&D documents from 5etools books and adventures")
+    five_sub = five.add_subparsers(dest="fivetools_command", metavar="<action>", required=True)
+    five_build = five_sub.add_parser("build", help="every mapped book and adventure → documents")
+    five_build.add_argument("--config", default="configs/5etools.yaml", help="5etools config")
+    five_build.set_defaults(handler=_fivetools)
 
     qa = sub.add_parser("qa", help="question-and-answer pairs from the documents (local model)")
     qa_sub = qa.add_subparsers(dest="qa_command", metavar="<action>", required=True)

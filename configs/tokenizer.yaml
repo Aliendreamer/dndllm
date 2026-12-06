@@ -18,6 +18,7 @@ general_shares:
 corpus_dir: data/corpus           # <source>/{train,val}-NNNNN.parquet
 domain_dirs:                      # documents.parquet (train + quiz), validation.parquet
   dnd: data/dnd
+  dnd_5etools: data/dnd_5etools  # 5etools books and adventures (dndllm 5etools build)
   cosmere: data/cosmere
 
 tokenizer_dir: data/tokenizer
