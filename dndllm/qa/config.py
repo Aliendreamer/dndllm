@@ -8,9 +8,12 @@ from typing import Any
 
 from dndllm.config_util import ConfigError, check_keys, load_yaml, seed, text_field, whole
 
+INPUTS = ("dnd", "cosmere", "dnd_5etools")  # each input's document `source`, in load order
+
 _TOP = {
     "dnd_config",
     "cosmere_config",
+    "fivetools_config",
     "out_dir",
     "ollama_url",
     "model",
@@ -27,6 +30,7 @@ _TOP = {
 class QAConfig:
     dnd_config: Path  # the D&D document build: its out_dir and its canonical entity files
     cosmere_config: Path  # the Cosmere document build: its out_dir
+    fivetools_config: Path  # the 5etools document build: its out_dir
     out_dir: Path
     ollama_url: str  # no trailing slash
     model: str
@@ -51,6 +55,7 @@ def parse_config(raw: Any) -> QAConfig:
     return QAConfig(
         dnd_config=Path(text_field(raw, "dnd_config", "config")),
         cosmere_config=Path(text_field(raw, "cosmere_config", "config")),
+        fivetools_config=Path(text_field(raw, "fivetools_config", "config")),
         out_dir=Path(text_field(raw, "out_dir", "config")),
         ollama_url=url,
         model=text_field(raw, "model", "config"),

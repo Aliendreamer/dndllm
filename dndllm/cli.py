@@ -170,7 +170,7 @@ def _qa(args: argparse.Namespace) -> int:
         if args.qa_command == "pilot":
             from dndllm.qa.pilot import PILOT_FILE, format_pilot, run_pilot
 
-            result = run_pilot(cfg, model, sample=args.sample)
+            result = run_pilot(cfg, model, sample=args.sample, source=args.source)
             print(format_pilot(result, str(cfg.out_dir / PILOT_FILE)))
         else:
             from dndllm.qa.build import build_pairs
@@ -338,12 +338,20 @@ def build_parser() -> argparse.ArgumentParser:
     five_build.add_argument("--config", default="configs/5etools.yaml", help="5etools config")
     five_build.set_defaults(handler=_fivetools)
 
+    from dndllm.qa.config import INPUTS
+
     qa = sub.add_parser("qa", help="question-and-answer pairs from the documents (local model)")
     qa_sub = qa.add_subparsers(dest="qa_command", metavar="<action>", required=True)
     qa_build = qa_sub.add_parser("build", help="templates + model pairs for every document")
     qa_pilot = qa_sub.add_parser("pilot", help="a small sample to read, with speed and estimate")
     qa_pilot.add_argument(
         "--sample", type=_positive_int, default=None, help="documents (default: the config's)"
+    )
+    qa_pilot.add_argument(
+        "--source",
+        choices=INPUTS,
+        default=None,
+        help="sample this input only (5etools: 3/5 adventures); default: every input",
     )
     for action in (qa_build, qa_pilot):
         action.add_argument("--config", default="configs/qa.yaml", help="Q&A config file")

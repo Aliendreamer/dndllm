@@ -11,7 +11,7 @@ def cfg(tmp_path):
     return load_config(write_setup(tmp_path))
 
 
-def test_training_and_quiz_documents_of_both_systems_in_order(cfg):
+def test_training_and_quiz_documents_of_every_input_in_order(cfg):
     sources = load_sources(cfg)
     assert [d["id"] for d in sources.docs] == [
         "xphb.goat",
@@ -20,12 +20,15 @@ def test_training_and_quiz_documents_of_both_systems_in_order(cfg):
         "xphb.orphan",
         "alpha.rules",
         "alpha.lore",
+        "vh.town",
+        "vh.tower",
+        "zen.intro",
     ]
 
 
 def test_validation_documents_are_never_loaded(cfg):
     ids = {d["id"] for d in load_sources(cfg).docs}
-    assert "xphb.campfire" not in ids and "alpha.secret" not in ids
+    assert not {"xphb.campfire", "alpha.secret", "vh.secret"} & ids
 
 
 def test_fields_come_from_the_mapped_canonical_books(cfg):
@@ -33,6 +36,7 @@ def test_fields_come_from_the_mapped_canonical_books(cfg):
     assert sources.fields["xphb.goat"] == GOAT_FIELDS
     assert sources.fields["phb.frost"] == {"level": 2, "school": "V"}
     assert "xphb.campfire" not in sources.fields  # a validation document: not needed
+    assert not {"vh.town", "zen.intro"} & set(sources.fields)  # 5etools: no entity fields
 
 
 def test_dnd_documents_without_an_entity_are_counted(cfg):
@@ -42,7 +46,8 @@ def test_dnd_documents_without_an_entity_are_counted(cfg):
 
 
 @pytest.mark.parametrize(
-    ("folder", "command"), [("dnd", "dnd build"), ("cosmere", "cosmere build")]
+    ("folder", "command"),
+    [("dnd", "dnd build"), ("cosmere", "cosmere build"), ("dnd_5etools", "5etools build")],
 )
 def test_missing_document_build_names_the_command(tmp_path, folder, command):
     cfg = load_config(write_setup(tmp_path))

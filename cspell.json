@@ -196,7 +196,17 @@
     "scaledamage",
     "atkr",
     "statblock",
-    "Zarovich"
+    "Zarovich",
+    "Greyhawk",
+    "ISTA",
+    "Morty",
+    "Tamoachan",
+    "Unsloth",
+    "Vallaki",
+    "Waterdeep",
+    "generalise",
+    "generalised",
+    "generalising"
   ],
   "ignorePaths": [
     ".git/**",

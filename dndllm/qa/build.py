@@ -28,7 +28,7 @@ from dndllm.qa.check import (
 )
 from dndllm.qa.client import QAClient, request_options
 from dndllm.qa.config import QAConfig
-from dndllm.qa.prompt import PROMPT_VERSION, pair_count, system_prompt
+from dndllm.qa.prompt import Prompt, pair_count, prompt_for
 from dndllm.qa.sources import load_sources
 from dndllm.qa.templates import template_pairs
 from dndllm.text import text_sha1
@@ -51,6 +51,7 @@ PAIR_SCHEMA = pa.schema(
         ("setting", pa.string()),
         ("book", pa.string()),
         ("book_title", pa.string()),
+        ("book_kind", pa.string()),  # core, adventure, … (adventure: the adventure prompt)
         ("doc_type", pa.string()),
     ]
 )
@@ -84,21 +85,21 @@ class QAResult:
     speed: Speed = field(default_factory=Speed)
 
 
-def model_reply(doc: dict, cfg: QAConfig, client: QAClient, cache: ReplyCache) -> tuple[dict, bool]:
+def model_reply(
+    doc: dict, prompt: Prompt, cfg: QAConfig, client: QAClient, cache: ReplyCache
+) -> tuple[dict, bool]:
     """(the stored reply for this document and prompt, whether the model was asked for it now)."""
-    count = pair_count(
-        doc["est_tokens"], per=cfg.tokens_per_pair, low=cfg.min_pairs, high=cfg.max_pairs
-    )
-    key = reply_key(PROMPT_VERSION, cfg.model, request_options(cfg.seed), count, doc["text"])
+    options = request_options(cfg.seed)
+    key = reply_key(prompt.version, cfg.model, options, prompt.count, doc["text"])
     entry = cache.get(key)
     if entry is not None:
         return entry, False
-    reply = client.ask(system_prompt(count, doc["text"]), doc["text"])
+    reply = client.ask(prompt.system, doc["text"])
     entry = {
         "doc_id": doc["id"],
         "model": cfg.model,
-        "prompt_version": PROMPT_VERSION,
-        "count": count,
+        "prompt_version": prompt.version,
+        "count": prompt.count,
         "reply": reply.text,
         "output_tokens": reply.output_tokens,
         "seconds": round(reply.seconds, 3),
@@ -132,8 +133,12 @@ def document_pairs(
         made, template_drops = template_pairs(doc, fields, cfg.seed)
         raw += made
         drops.update(template_drops)
-    entry, asked = model_reply(doc, cfg, client, cache)
-    kept, rejected = check_reply(doc["text"], entry["reply"])
+    count = pair_count(
+        doc["est_tokens"], per=cfg.tokens_per_pair, low=cfg.min_pairs, high=cfg.max_pairs
+    )
+    prompt = prompt_for(doc, count)
+    entry, asked = model_reply(doc, prompt, cfg, client, cache)
+    kept, rejected = check_reply(doc["text"], entry["reply"], prompt.title)
     drops.update(drop_counts(rejected))
     for pair in kept:
         raw.append(
@@ -163,6 +168,7 @@ def document_pairs(
                 "setting": doc["setting"],
                 "book": doc["book"],
                 "book_title": doc["book_title"],
+                "book_kind": doc["book_kind"],
                 "doc_type": doc["type"],
             }
         )

@@ -10,6 +10,7 @@ def _raw(**changes):
     raw = {
         "dnd_config": "configs/dnd.yaml",
         "cosmere_config": "configs/cosmere.yaml",
+        "fivetools_config": "configs/5etools.yaml",
         "out_dir": "data/qa",
         "ollama_url": "http://localhost:11434",
         "model": "ministral-3-text:8b",
@@ -29,6 +30,7 @@ def test_repo_config_loads():
     assert cfg.model == "ministral-3-text:8b"
     assert (cfg.tokens_per_pair, cfg.min_pairs, cfg.max_pairs) == (150, 1, 6)
     assert cfg.dnd_config == Path("configs/dnd.yaml")
+    assert cfg.fivetools_config == Path("configs/5etools.yaml")
     assert cfg.out_dir == Path("data/qa")
 
 
@@ -58,3 +60,11 @@ def test_invalid_settings_name_the_field(changes, field):
 def test_top_level_must_be_a_mapping():
     with pytest.raises(ConfigError, match="mapping"):
         parse_config(["not", "a", "mapping"])
+
+
+@pytest.mark.parametrize("key", ["dnd_config", "cosmere_config", "fivetools_config"])
+def test_every_document_input_is_required(key):
+    raw = _raw()
+    del raw[key]
+    with pytest.raises(ConfigError, match=key):
+        parse_config(raw)

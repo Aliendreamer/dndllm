@@ -20,12 +20,14 @@ _OPERATOR = re.compile(r"\s*([+\-/])\s*")
 
 # Every reason a pair can be dropped, in report order (spec: Build report).
 BAD_REPLY, EMPTY, MISSING_QUOTE = "bad reply", "empty", "missing quote"
+MISSING_TITLE = "question without the adventure's title"
 INVENTED_NUMBER, UNSUPPORTED_FACT = "invented number in question", "unsupported fact"
 DUPLICATE_QUESTION = "duplicate question"
 VALUE_NOT_IN_TEXT, UNPARSED_FIELD = "value not in text", "unparsed field"  # template pairs
 DROP_REASONS = (
     BAD_REPLY,
     EMPTY,
+    MISSING_TITLE,
     MISSING_QUOTE,
     INVENTED_NUMBER,
     UNSUPPORTED_FACT,
@@ -63,6 +65,7 @@ def _whole_words(phrase: str) -> re.Pattern | None:
 
 _DICE = re.compile(r"(?<!\w)\d*d\d+(?:[+-]\d+)?(?!\w)")
 _NUMBER = re.compile(r"(?<![\w.])\d+(?:[.,]\d+)*")
+_LABEL = re.compile(r"(?<![\w'])[A-Z]+\d+[a-z]?(?!\w)")  # area labels: "K20", "M12a"
 _CAPITAL = re.compile(r"(?<![\w'])[A-Z][\w']*")
 _SENTENCE_START = re.compile(r"(?:^|[.!?:;]\s+|\(\s*|\"\s*)$")
 # capitalised words that are not names even mid-sentence
@@ -105,21 +108,64 @@ def _names(answer: str) -> list[str]:
 
 
 def _facts(phrase: str, *, names: bool) -> list[str]:
-    """Dice expressions and numbers in the phrase, and with `names` its capitalised names."""
+    """Dice expressions and numbers in the phrase, and with `names` its capitalised names, else
+    its area labels (a name check covers them)."""
     phrase = normalise(phrase)
     rest = _DICE.sub(" ", phrase)
-    return _DICE.findall(phrase) + _NUMBER.findall(rest) + (_names(rest) if names else [])
+    words = _names(rest) if names else _LABEL.findall(rest)
+    return _DICE.findall(phrase) + _NUMBER.findall(rest) + words
+
+
+_UNITS = (
+    "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen "
+    "fifteen sixteen seventeen eighteen nineteen"
+)
+_TENS = "twenty thirty forty fifty sixty seventy eighty ninety"
+_WORD_VALUES = {w: i for i, w in enumerate(_UNITS.split())} | {
+    w: 20 + 10 * i for i, w in enumerate(_TENS.split())
+}
+_WORD = "|".join([*_WORD_VALUES, "hundred", "thousand"])
+# words joined by hyphens or spaces; "and" only after a scale ("two hundred and fifty")
+_JOIN = r"(?:-| |(?<=hundred) and |(?<=thousand) and )"
+_NUMBER_WORDS = re.compile(rf"\b(?:{_WORD})(?:{_JOIN}(?:{_WORD}))*\b", re.I)
+
+
+def word_number(words: str) -> int:
+    """The value of a number written in words: "two hundred and fifty" is 250."""
+    total = current = 0
+    for word in re.split(r"[- ]+", words.lower().replace(" and ", " ")):
+        if word == "hundred":
+            current = (current or 1) * 100
+        elif word == "thousand":
+            total, current = total + (current or 1) * 1000, 0
+        else:
+            current += _WORD_VALUES[word]
+    return total + current
+
+
+def _number_words(normalised_text: str, answer: str) -> list[str]:
+    """Numbers written in words in the answer whose value the text has in neither words nor
+    digits. "one" alone is left out: it is mostly a pronoun ("the one who")."""
+    missing = []
+    for match in _NUMBER_WORDS.finditer(normalise(answer)):
+        phrase, value = match.group(), word_number(match.group())
+        forms = (phrase, str(value), f"{value:,}")
+        if phrase.lower() != "one" and not any(contains(normalised_text, f) for f in forms):
+            missing.append(phrase)
+    return missing
 
 
 def unsupported(text: str, answer: str) -> list[str]:
-    """Numbers, dice expressions and names in the answer that the (normalised) text lacks."""
-    return [f for f in _facts(answer, names=True) if not contains(text, f)]
+    """Numbers (in digits or words), dice expressions and names in the answer that the
+    (normalised) text lacks."""
+    facts = [f for f in _facts(answer, names=True) if not contains(text, f)]
+    return facts + _number_words(text, answer)
 
 
 def invented_numbers(text: str, question: str) -> list[str]:
-    """Numbers and dice expressions in the question that the (normalised) text lacks.
+    """Numbers, dice expressions and area labels in the question that the (normalised) text lacks.
 
-    Names are allowed: a question may name the asker's own character.
+    Other names are allowed: a question may name the asker's own character.
     """
     return [f for f in _facts(question, names=False) if not contains(text, f)]
 
@@ -159,12 +205,16 @@ def drop_counts(rejected: Rejected) -> Counter:
     return Counter(reason for reason, _ in rejected)
 
 
-def check_reply(text: str, reply: str) -> tuple[list[dict], Rejected]:
-    """The model's pairs that pass the check, and the dropped ones with their reason."""
+def check_reply(text: str, reply: str, title: str | None = None) -> tuple[list[dict], Rejected]:
+    """The model's pairs that pass the check, and the dropped ones with their reason.
+
+    With a `title` (an adventure's), every question must also contain it, case ignored.
+    """
     pairs = parse_pairs(reply)
     if pairs is None:
         return [], [(BAD_REPLY, reply)]
     text = normalise(text)
+    title = normalise(title).lower() if title else None
     kept: list[dict] = []
     rejected: Rejected = []
     seen: set[str] = set()
@@ -181,6 +231,8 @@ def check_reply(text: str, reply: str) -> tuple[list[dict], Rejected]:
             reason = EMPTY
         elif key in seen:
             reason = DUPLICATE_QUESTION
+        elif title and title not in key:
+            reason = MISSING_TITLE
         elif not quoted(text, quote):
             reason = MISSING_QUOTE
         elif invented_numbers(text, question):

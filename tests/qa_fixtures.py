@@ -5,7 +5,7 @@ Documents have the shared document schema; D&D entity fields use the real canoni
 (5etools-style) shapes.
 """
 
-# cspell:ignore Tavren Velmoor
+# cspell:ignore Tavren Velmoor Varnhold Orsk Brell Zendara skyships
 
 from __future__ import annotations
 
@@ -18,12 +18,28 @@ from dndllm.documents import DOCUMENTS, VAL, VALIDATION, write_table
 from dndllm.text import est_tokens, text_sha1
 from tests import cosmere_fixtures
 from tests.dnd_fixtures import MONSTER, RULE, SPELL_2014, SPELL_2024
+from tests.fivetools_fixtures import make_raw
 
 COSMERE_RULES = (
     "Gaining Advantage\n"
     "When you spend 2 focus before a test, you gain an advantage on it. "
     "A character with Stormlight can heal 1d4 health at the start of each round.\n"
     "Tavren used this trick in the chasms of the Broken Fields."
+)
+VARNHOLD_TOWN = (
+    "Varnhold\n"
+    "The town of Varnhold is ruled by Lady Orsk from the old mill on the river.\n"
+    "If the characters arrive after dark, the gate guards demand 5 silver pieces each."
+)
+VARNHOLD_TOWER = (
+    "The Tower\n"
+    "Area T3 holds a sleeping wyvern chained to the floor of the tower.\n"
+    "The Dungeon Master should let the wyvern wake when a character speaks above a whisper."
+)
+SETTING_INTRO = (
+    "Introduction\n"
+    "The plane of Zendara is a world of floating stone and restless storms.\n"
+    "Travelers there hire skyships to cross the gaps between the islands."
 )
 COSMERE_LORE = (
     "The city of Velmoor sits in a narrow cleft between two cliffs. "
@@ -71,13 +87,15 @@ def doc(
     etype: str = "Monster",
     name: str = "",
     holdout: str = "train",
+    source: str = "",
+    book_kind: str = "core",
 ) -> dict:
     name = name or body.split("\n", 1)[0]
     tag = f"{system} ({edition})" if edition and edition != "both" else system
     text = f"{tag} · {book_title} · {etype}: {name}\n\n{body}"
     return {
         "id": doc_id,
-        "source": "cosmere" if system == "Cosmere" else "dnd",
+        "source": source or ("cosmere" if system == "Cosmere" else "dnd"),
         "text": text,
         "est_tokens": est_tokens(text),
         "sha1": text_sha1(text).hex(),
@@ -85,7 +103,7 @@ def doc(
         "edition": edition,
         "source_edition": edition,
         "setting": setting,
-        "book_kind": "core",
+        "book_kind": book_kind,
         "book": book,
         "book_title": book_title,
         "type": etype,
@@ -122,6 +140,31 @@ def cosmere_docs() -> list[dict]:
     ]
 
 
+def fivetools_docs() -> list[dict]:
+    common = {"source": "dnd_5etools", "edition": "", "etype": "Section"}
+    adventure = {
+        **common,
+        "book": "VH",
+        "book_title": "Secrets of Varnhold",
+        "setting": "Greyhawk",
+        "book_kind": "adventure",
+    }
+    return [
+        doc("vh.town", VARNHOLD_TOWN, **adventure),
+        doc("vh.tower", VARNHOLD_TOWER, holdout="quiz", **adventure),
+        doc(
+            "zen.intro",
+            SETTING_INTRO,
+            book="ZEN",
+            book_title="Guide to Zendara",
+            setting="Zendara",
+            book_kind="setting",
+            **common,
+        ),
+        doc("vh.secret", VARNHOLD_TOWN.replace("Orsk", "Brell"), holdout="val", **adventure),
+    ]
+
+
 def write_docs(out_dir: Path, docs: list[dict]) -> None:
     """Both document files, the way a document build writes them."""
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -151,11 +194,12 @@ def write_canonical(folder: Path) -> Path:
 
 
 def write_setup(root: Path, **qa_changes) -> Path:
-    """Canonical files, both document builds and the three configs; returns the qa config path."""
+    """Canonical files, three document builds and four configs; returns the qa config path."""
     canonical = write_canonical(root / "canonical")
-    dnd_out, cosmere_out = root / "dnd", root / "cosmere"
+    dnd_out, cosmere_out, five_out = root / "dnd", root / "cosmere", root / "dnd_5etools"
     write_docs(dnd_out, dnd_docs())
     write_docs(cosmere_out, cosmere_docs())
+    write_docs(five_out, fivetools_docs())
     dnd_cfg = {
         "source_dir": str(canonical),
         "out_dir": str(dnd_out),
@@ -180,9 +224,16 @@ def write_setup(root: Path, **qa_changes) -> Path:
     }
     (root / "dnd.yaml").write_text(yaml.safe_dump(dnd_cfg, sort_keys=False))
     cosmere_fixtures.write_config(root / "cosmere.yaml", root / "pdfs", cosmere_out)
+    five_cfg = make_raw(
+        root,
+        out_dir=str(five_out),
+        sources=[{"id": "VH", "setting": "Greyhawk", "book_kind": "adventure"}],
+    )
+    (root / "5etools.yaml").write_text(yaml.safe_dump(five_cfg, sort_keys=False))
     qa = {
         "dnd_config": str(root / "dnd.yaml"),
         "cosmere_config": str(root / "cosmere.yaml"),
+        "fivetools_config": str(root / "5etools.yaml"),
         "out_dir": str(root / "qa"),
         "ollama_url": "http://localhost:1",
         "model": "fake-model",

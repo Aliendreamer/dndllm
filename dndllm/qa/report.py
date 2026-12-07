@@ -33,6 +33,7 @@ def format_build(result: QAResult, out_dir: str) -> str:
         f"dndllm qa build → {out_dir}",
         f"  pairs {len(pairs):,}: train {len(pairs) - quiz:,}, quiz {quiz:,} (test only)",
         f"  by system: {_counts(Counter(system_label(p) for p in pairs))}",
+        f"  by book kind: {_counts(Counter(p['book_kind'] for p in pairs))}",
         f"  by origin: {_counts(Counter(p['origin'] for p in pairs))}",
         f"  by style: {_counts(Counter(p['style'] for p in pairs))}",
         "  template pairs by field: "

@@ -36,16 +36,37 @@ there.
 
 ## Next step (resume here)
 
-The OpenSpec change `5etools-documents` is built and checked, but not yet archived or
-committed. The user approved the spot-check documents on 2026-12-06. What is left, in order:
+Phases 1 and 2 are done: the documents, tokenizer and token files are on disk (2.64B tokens,
+5etools included; change `5etools-documents` archived 2026-12-07). The Q&A generator is built
+and piloted on 50 documents; its full run (about 24 h of GPU for D&D and Cosmere) has not been
+done yet. Decided on
+2026-12-07, in this order, each its own OpenSpec change:
 
-1. Run `uv run dndllm tokens build --source dnd_5etools` (CPU, about a minute; writes only
-   `data/tokens/dnd_5etools/`). Check `dndllm tokens status` shows it done and the other
-   sources unchanged, and put the token counts in the change's `notes.md` (task 6.4).
-2. Simplify, then review the code (`dndllm/fivetools/`, the CLI command, the tests).
-3. Re-run the gates. Report to the user with a file-by-file guide to the code.
-4. After the user approves: archive the change, then commit. The new
-   `sources/5etools/*.json` and `data/dnd_5etools/` are encrypted by git-crypt.
+1. **5etools Q&A pairs:** feed the 5etools documents into Q&A generation (it reads only the
+   dnd and cosmere documents today).
+2. **5etools stat blocks:** bestiary, spells and items from the 5etools sources the canonical
+   entities do not cover.
+3. **Shared-code cleanup:** move the header, document id, document fields and report helpers
+   copied between Cosmere and 5etools into shared modules; share the CLI test helper.
+4. **Phase 3:** model and training loop.
+
+**To try before the full Q&A run: a strong local model as the Q&A judge.** The judge pass was
+turned down on 2026-12-06 (`mem:decisions/phase-1-data`, decision 6) because the generator would
+judge its own pairs: twice the GPU time, and it approves its own mistakes. A different, much
+stronger model removes the second problem. Candidate (added 2026-12-07, from a user-shared post):
+Qwen4-35B-A3B (35B MoE, 3B active), with its expert layers in system RAM and only attention and the
+KV cache on the GPU (llama.cpp `--cpu-moe`). The post claims about 33–47 tok/s on a 12 GB RTX
+3060 with a 3.25-bit ISTA-DASLab GSQ-RCO quant (15.5 GB). To check first:
+- A GSQ-RCO quant exists for Qwen4: only Qwen3.6-35B-A3B and Qwen3.8-27B ones were found on
+  2026-12-07; otherwise use a standard GGUF (e.g. Unsloth Q4_K_M or smaller).
+- It fits our 8 GB GPU (not 12 GB) with a short context (documents ≤ ~13k tokens; 1M is not
+  needed); WSL has 47 GB RAM, so the experts fit.
+- Runtime: per-tensor offload needs llama.cpp's `llama-server`, not the PCC Ollama. It cannot run
+  while Ministral holds the GPU, so judging is a separate pass after generation.
+- Speed and agreement: judge the 50-document pilot and compare with the user's own reading.
+
+If it works: add the judge after the quote-backed check (decision 6, option C, with a different
+model) in its own change.
 
 ## Phases
 

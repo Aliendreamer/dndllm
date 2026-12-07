@@ -13,7 +13,7 @@ import os
 from pathlib import Path
 
 
-def reply_key(prompt_version: int, model: str, options: object, count: int, text: str) -> str:
+def reply_key(prompt_version: int | str, model: str, options: object, count: int, text: str) -> str:
     """What decides a reply: the prompt, the model and its request options, the pairs asked for
     and the document."""
     raw = json.dumps([prompt_version, model, options, count, text], ensure_ascii=False)

@@ -1,5 +1,5 @@
-"""What the pairs are made from: the training and quiz documents of both systems, and the D&D
-entity fields (spec: Sources and settings, Hold-out sets are respected).
+"""What the pairs are made from: the training and quiz documents of the D&D, Cosmere and 5etools
+builds, and the D&D entity fields (spec: Sources and settings, Hold-out sets are respected).
 
 Validation documents are never read: they are held out from training and get no pairs.
 """
@@ -16,12 +16,13 @@ import pyarrow.parquet as pq
 from dndllm.cosmere.config import load_config as load_cosmere_config
 from dndllm.dnd.config import load_config as load_dnd_config
 from dndllm.documents import DOCUMENTS, VAL, BuildError
+from dndllm.fivetools.config import load_config as load_fivetools_config
 from dndllm.qa.config import QAConfig
 
 
 @dataclass
 class Sources:
-    docs: list[dict]  # training and quiz documents: D&D then Cosmere, in build order
+    docs: list[dict]  # training and quiz documents: D&D, Cosmere, 5etools, in build order
     fields: dict[str, dict]  # D&D document id -> its entity's structured fields
     stats: Counter = field(default_factory=Counter)
 
@@ -51,6 +52,7 @@ def load_sources(cfg: QAConfig) -> Sources:
     dnd, cosmere = load_dnd_config(cfg.dnd_config), load_cosmere_config(cfg.cosmere_config)
     dnd_docs = _documents(dnd.out_dir, "dnd build")
     docs = dnd_docs + _documents(cosmere.out_dir, "cosmere build")
+    docs += _documents(load_fivetools_config(cfg.fivetools_config).out_dir, "5etools build")
     files = [b.file for b in dnd.books if not b.skip]
     fields = _entity_fields(dnd.source_dir, files, {d["id"] for d in dnd_docs})
     stats = Counter({"documents without an entity": sum(d["id"] not in fields for d in dnd_docs)})

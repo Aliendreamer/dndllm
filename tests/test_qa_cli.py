@@ -35,6 +35,25 @@ def test_pilot_prints_its_summary(tmp_path, fake_model, capsys):
     assert (tmp_path / "qa" / "pilot.txt").exists()
 
 
+def test_pilot_help_lists_source(capsys):
+    with pytest.raises(SystemExit):
+        main(["qa", "pilot", "--help"])
+    out = capsys.readouterr().out
+    assert "--source" in out and "dnd_5etools" in out
+
+
+def test_pilot_of_one_input(tmp_path, fake_model, capsys):
+    config = write_setup(tmp_path)
+    assert main(["qa", "pilot", "--config", str(config), "--source", "dnd_5etools"]) == 0
+    assert "pilot: 3 documents" in capsys.readouterr().out  # all three 5etools ones
+
+
+def test_pilot_of_an_unknown_input_fails_cleanly(tmp_path, capsys):
+    with pytest.raises(SystemExit) as exc:
+        main(["qa", "pilot", "--config", str(write_setup(tmp_path)), "--source", "nowhere"])
+    assert exc.value.code == 2 and "invalid choice" in capsys.readouterr().err
+
+
 def test_config_error_is_one_line(tmp_path, capsys):
     config = write_setup(tmp_path, max_pairs=0)
     assert main(["qa", "build", "--config", str(config)]) == 1

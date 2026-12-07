@@ -1,7 +1,7 @@
 # cspell:ignore Tavren Iselle Velmoor Stonekin
 import json
 
-from dndllm.qa.check import check_reply, contains, drop_counts, normalise
+from dndllm.qa.check import check_reply, contains, drop_counts, normalise, unsupported, word_number
 
 TEXT = (
     "Cosmere (Stormlight) · Alpha Handbook · Gaining Advantage\n\n"
@@ -140,3 +140,72 @@ def test_a_number_does_not_match_inside_a_decimal():
     assert not contains(normalise("It weighs 1.5 lb."), "1")
     assert contains(normalise("It reaches level 5."), "5")
     assert contains(normalise("It deals 2d8+5 damage."), "5")
+
+
+# An invented passage; the title is only a name for the check.
+ADVENTURE = (
+    "D&D 5e (Ravenloft) · Curse of Strahd · Vallaki\n\n"
+    "The town of Vallaki is ruled by its burgomaster from the old town hall."
+)
+RULER = ("The burgomaster rules it.", "The town of Vallaki is ruled by its burgomaster")
+
+
+def _adventure(*questions, title="Curse of Strahd"):
+    reply = _reply(*((q, *RULER) for q in questions))
+    kept, rejected = check_reply(ADVENTURE, reply, title=title)
+    return [k["question"] for k in kept], drop_counts(rejected)
+
+
+def test_an_adventure_question_without_the_title_is_dropped():
+    kept, drops = _adventure("Who rules Vallaki?", "Who rules Vallaki in curse of strahd?")
+    assert kept == ["Who rules Vallaki in curse of strahd?"]  # case ignored
+    assert drops == {"question without the adventure's title": 1}
+
+
+def test_the_title_check_comes_before_the_quote_check():
+    reply = _reply(("Who rules Vallaki?", "The burgomaster.", "An invented sentence here."))
+    _, rejected = check_reply(ADVENTURE, reply, title="Curse of Strahd")
+    assert drop_counts(rejected) == {"question without the adventure's title": 1}
+
+
+def test_without_a_title_no_question_is_checked_for_one():
+    assert _adventure("Who rules Vallaki?", title=None)[0] == ["Who rules Vallaki?"]
+
+
+def test_a_question_that_invents_an_area_label_is_dropped():
+    text = ADVENTURE + "\nK20. Kitchens. The cook of the burgomaster works here all day."
+    cook = ("The cook.", "The cook of the burgomaster works here all day.")
+    found = "In Curse of Strahd, who works in area K20?"
+    invented = "In Curse of Strahd, who works in area K21?"  # the text has no area K21
+    reply = _reply((found, *cook), (invented, *cook))
+    kept, rejected = check_reply(text, reply, title="Curse of Strahd")
+    assert [k["question"] for k in kept] == [found]
+    assert drop_counts(rejected) == {"invented number in question": 1}
+
+
+DORMITORY = normalise(
+    "Each wing contains three bunk beds (so there are twelve beds in all). All the monks except "
+    "the hierarch sleep here. The bracelet is worth 25 gp; the gems are worth 250 gp in total."
+)
+
+
+def test_number_words_are_read_as_numbers():
+    assert word_number("eleven") == 11
+    assert word_number("twenty-five") == 25
+    assert word_number("two hundred and fifty") == 250
+    assert word_number("Three Thousand Four Hundred") == 3400
+
+
+def test_an_answer_that_counts_in_words_is_unsupported():
+    assert unsupported(DORMITORY, "Eleven monks sleep here, all but the hierarch.") == ["Eleven"]
+
+
+def test_number_words_match_the_text_in_words_or_digits():
+    assert unsupported(DORMITORY, "There are twelve beds, three in each bunk row.") == []
+    assert unsupported(DORMITORY, "The bracelet is worth twenty-five gold pieces.") == []
+    assert unsupported(DORMITORY, "The gems are worth two hundred fifty gold pieces.") == []
+    assert unsupported(DORMITORY, "Each wing holds three beds and twelve in all.") == []
+
+
+def test_one_alone_is_a_pronoun_not_a_number():
+    assert unsupported(DORMITORY, "Every monk but one sleeps here, the hierarch.") == []

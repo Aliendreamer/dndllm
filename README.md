@@ -138,12 +138,13 @@ uv run dndllm tokens build --source dnd_5etools     # its token files, with the 
 
 ### Build the question-and-answer pairs
 
-Pairs for instruction tuning come from the D&D and Cosmere documents (build both first), following
-`configs/qa.yaml`. They are written to `data/qa/` (committed encrypted). Book text goes only to the local
+Pairs for instruction tuning come from the D&D, Cosmere and 5etools documents (run all three
+document builds first), following `configs/qa.yaml`. They are written to `data/qa/` (committed encrypted). Book text goes only to the local
 Ollama named in the config, never to a cloud API.
 
 ```sh
 uv run dndllm qa pilot    # ~50 documents: read data/qa/pilot.txt, see the speed and the estimate
+uv run dndllm qa pilot --source dnd_5etools   # the same, for one input only (dnd, cosmere, dnd_5etools)
 uv run dndllm qa build    # every document; resumable, so stop it any time and run it again
 ```
 
@@ -152,13 +153,17 @@ uv run dndllm qa build    # every document; resumable, so stop it any time and r
 - **Model pairs** come from the local model, about one per 150 document tokens (1 to 6). Each
   answer comes with the sentence it was taken from. A pair is kept only if that sentence is in the
   document, and every number, dice expression and name in the answer is too (`style: explain`).
+- **Adventure documents** (book kind `adventure`, in any system) get their own prompt: questions a
+  Dungeon Master would ask (plain, a location, a situation, running it), each naming the adventure.
+  A question without the adventure's title is dropped. Other documents get the player prompt.
+  Every pair records its document's book kind.
 - Validation documents get no pairs. Quiz documents get pairs in `quiz.parquet`, which is a test
   set only and is never trained on. Training pairs are in `pairs.parquet`.
 - Every model reply is stored in `data/qa/cache/replies.jsonl` as soon as it arrives. A rerun only
   asks for documents without a reply, and a new prompt version, model or model setting asks again.
   A broken or cut-off reply is not stored, so the next run asks for it again. Server errors and
   timeouts are retried twice before the build stops.
-- Generation needs the GPU (about a day for everything), so don't run it while training. Commands
+- Generation needs the GPU (about two days for everything), so don't run it while training. Commands
   that reach Ollama must run outside the agent sandbox.
 
 Quality gates (run before calling a change done):
