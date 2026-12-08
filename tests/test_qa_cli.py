@@ -45,7 +45,7 @@ def test_pilot_help_lists_source(capsys):
 def test_pilot_of_one_input(tmp_path, fake_model, capsys):
     config = write_setup(tmp_path)
     assert main(["qa", "pilot", "--config", str(config), "--source", "dnd_5etools"]) == 0
-    assert "pilot: 3 documents" in capsys.readouterr().out  # all three 5etools ones
+    assert "pilot: 4 documents" in capsys.readouterr().out  # all four 5etools ones
 
 
 def test_pilot_of_an_unknown_input_fails_cleanly(tmp_path, capsys):

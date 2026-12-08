@@ -6,7 +6,7 @@ import pytest
 from dndllm.qa.build import QUIZ_FILE, TRAIN_FILE, build_pairs
 from dndllm.qa.client import ModelError, Reply
 from dndllm.qa.config import load_config
-from tests.qa_fixtures import write_setup
+from tests.qa_fixtures import ASH_WOLF_ID, write_setup
 
 
 class FakeClient:
@@ -73,8 +73,8 @@ def test_build_writes_tagged_training_and_quiz_pairs(cfg):
         "Stormlight",
         "llm",
     )
-    assert result.stats["unsupported fact"] == 9  # one invented pair per asked document
-    assert result.stats["documents asked"] == 9 and result.stats["documents from storage"] == 0
+    assert result.stats["unsupported fact"] == 10  # one invented pair per asked document
+    assert result.stats["documents asked"] == 10 and result.stats["documents from storage"] == 0
     assert len(result.pairs) == len(train) + len(quiz)
 
 
@@ -84,7 +84,7 @@ def test_rebuild_from_storage_is_byte_identical_and_asks_nothing(cfg):
     again = FakeClient()
     result = build_pairs(cfg, again)
     assert again.asked == []
-    assert result.stats["documents from storage"] == 9
+    assert result.stats["documents from storage"] == 10
     assert [(cfg.out_dir / n).read_bytes() for n in (TRAIN_FILE, QUIZ_FILE)] == first
 
 
@@ -93,7 +93,7 @@ def test_a_new_model_asks_again(tmp_path):
     cfg = load_config(write_setup(tmp_path, model="other-model"))
     client = FakeClient()
     build_pairs(cfg, client)
-    assert len(client.asked) == 9
+    assert len(client.asked) == 10
 
 
 def test_model_error_keeps_stored_replies_and_writes_no_pairs(cfg):
@@ -102,7 +102,7 @@ def test_model_error_keeps_stored_replies_and_writes_no_pairs(cfg):
     assert not (cfg.out_dir / TRAIN_FILE).exists()
     client = FakeClient()
     build_pairs(cfg, client)
-    assert len(client.asked) == 7  # the first two came from storage
+    assert len(client.asked) == 8  # the first two came from storage
 
 
 def test_pair_ids_are_unique_and_questions_stored_once_per_document(cfg):
@@ -115,10 +115,10 @@ def test_pair_ids_are_unique_and_questions_stored_once_per_document(cfg):
 
 def test_a_broken_reply_is_not_stored_so_the_next_run_asks_again(cfg):
     result = build_pairs(cfg, FakeClient(broken=True))
-    assert result.stats["bad reply"] == 9
+    assert result.stats["bad reply"] == 10
     client = FakeClient()
     build_pairs(cfg, client)
-    assert len(client.asked) == 9
+    assert len(client.asked) == 10
 
 
 def test_pairs_carry_their_document_book_kind(cfg):
@@ -147,3 +147,14 @@ def test_adventure_replies_are_stored_under_the_adventure_prompt(cfg):
     lines = (cfg.out_dir / "cache" / "replies.jsonl").read_text().splitlines()
     versions = {json.loads(line)["doc_id"]: json.loads(line)["prompt_version"] for line in lines}
     assert versions["vh.town"] == "adventure-3" and versions["zen.intro"] == 4
+
+
+def test_a_5etools_entry_gets_template_pairs_from_its_fields(cfg):
+    pairs = build_pairs(cfg, FakeClient()).pairs
+    wolf = {
+        p["field"]: p for p in pairs if p["doc_id"] == ASH_WOLF_ID and p["origin"] == "template"
+    }
+    assert {"ac", "hp", "cr", "size", "type", "alignment", "speed"} <= wolf.keys()
+    assert "13" in wolf["ac"]["answer"] and wolf["ac"]["book_kind"] == "bestiary"
+    sections = [p for p in pairs if p["doc_id"] == "vh.town" and p["origin"] == "template"]
+    assert sections == []

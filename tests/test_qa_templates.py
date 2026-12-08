@@ -59,6 +59,7 @@ def test_monster_shapes(field, raw, value):
         ("hp", {"special": "equal to five times your level"}),
         ("cr", {"cr": "", "coven": "8"}),
         ("alignment", ["L", "NX", "C", "E"]),
+        ("alignment", [{"alignment": ["C", "E"], "chance": 50}, {"alignment": ["N"]}]),
         ("speed", {"walk": {"special": "?"}}),
     ],
 )

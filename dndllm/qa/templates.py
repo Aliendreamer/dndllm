@@ -45,7 +45,7 @@ ABILITIES = {
 }
 
 
-def _int(value: Any) -> int | None:
+def int_value(value: Any) -> int | None:
     return value if isinstance(value, int) and not isinstance(value, bool) else None
 
 
@@ -75,12 +75,12 @@ def _cr(field: str, value: Any) -> Fact | None:
 
 def _ac(field: str, value: Any) -> Fact | None:
     first = value[0] if isinstance(value, list) and value else None
-    ac = _int(first.get("ac") if isinstance(first, dict) else first)
+    ac = int_value(first.get("ac") if isinstance(first, dict) else first)
     return None if ac is None else Fact(field, "Armor Class", str(ac), ((str(ac),),))
 
 
 def _hp(field: str, value: Any) -> Fact | None:
-    if not isinstance(value, dict) or _int(value.get("average")) is None:
+    if not isinstance(value, dict) or int_value(value.get("average")) is None:
         return None
     average, formula = value["average"], value.get("formula")
     if not isinstance(formula, str) or not formula:
@@ -111,6 +111,8 @@ def _type(field: str, value: Any) -> Fact | None:
 def alignment_words(value: Any) -> str | None:
     if not isinstance(value, list) or not 1 <= len(value) <= 2:
         return None
+    if not all(isinstance(v, str) for v in value):  # alignments with chances: [{...}, {...}]
+        return None
     if value == ["U"]:
         return "unaligned"
     if value == ["A"]:
@@ -134,14 +136,14 @@ def _alignment(field: str, value: Any) -> Fact | None:
 
 def speed_parts(value: Any) -> list[tuple[str, int]] | None:
     """(mode, feet) for each movement mode with a number; `walk` first."""
-    if _int(value) is not None:
+    if int_value(value) is not None:
         return [("walk", value)]
     if not isinstance(value, dict):
         return None
     parts = []
     for mode in ("walk", "burrow", "climb", "fly", "swim"):
         raw = value.get(mode)
-        feet = _int(raw.get("number") if isinstance(raw, dict) else raw)
+        feet = int_value(raw.get("number") if isinstance(raw, dict) else raw)
         if feet is not None:
             parts.append((mode, feet))
     return parts or None
@@ -157,7 +159,7 @@ def _speed(field: str, value: Any) -> Fact | None:
 
 def _ability(name: str) -> Renderer:
     def render(field: str, value: Any) -> Fact | None:
-        score = _int(value)
+        score = int_value(value)
         return None if score is None else Fact(field, f"{name} score", str(score), ((str(score),),))
 
     return render
@@ -186,7 +188,7 @@ SCHOOLS = {
     "N": "Necromancy",
     "T": "Transmutation",
 }
-_UNITS = {"action": "action", "bonus": "bonus action", "reaction": "reaction"}
+TIME_UNITS = {"action": "action", "bonus": "bonus action", "reaction": "reaction"}
 
 
 def ordinal(n: int) -> str:
@@ -194,12 +196,12 @@ def ordinal(n: int) -> str:
     return f"{n}{suffix}"
 
 
-def _plural(n: int, unit: str) -> str:
+def plural(n: int, unit: str) -> str:
     return f"{n} {unit}" if n == 1 else f"{n} {unit}s"
 
 
 def _level(field: str, value: Any) -> Fact | None:
-    level = _int(value)
+    level = int_value(value)
     if level is None or not 0 <= level <= 9:
         return None
     if level == 0:
@@ -219,16 +221,16 @@ def _time(field: str, value: Any) -> Fact | None:
     first = value[0] if isinstance(value, list) and value else None
     if not isinstance(first, dict):
         return None
-    n, unit = _int(first.get("number")), first.get("unit")
+    n, unit = int_value(first.get("number")), first.get("unit")
     if n is None or not isinstance(unit, str):
         return None
-    if unit in _UNITS:
+    if unit in TIME_UNITS:
         if n != 1:
             return None
-        words = _UNITS[unit]
+        words = TIME_UNITS[unit]
         return Fact(field, "casting time", f"1 {words}", ((f"1 {words}", words),))
     if unit in ("minute", "hour"):
-        shown = _plural(n, unit)
+        shown = plural(n, unit)
         return Fact(field, "casting time", shown, ((f"{n} {unit}", shown),))
     return None
 
@@ -236,13 +238,13 @@ def _time(field: str, value: Any) -> Fact | None:
 def _distance(distance: Any) -> tuple[str, tuple[str, ...]] | None:
     if not isinstance(distance, dict):
         return None
-    kind, n = distance.get("type"), _int(distance.get("amount"))
+    kind, n = distance.get("type"), int_value(distance.get("amount"))
     if kind in ("self", "touch", "sight", "unlimited"):
         return kind.capitalize(), (kind,)
     if kind == "feet" and n is not None:
         return f"{n} feet", (f"{n} feet", f"{n} ft")
     if kind == "miles" and n is not None:
-        shown = _plural(n, "mile")
+        shown = plural(n, "mile")
         return shown, (f"{n} mile", shown)
     return None
 
@@ -280,10 +282,10 @@ def _duration(field: str, value: Any) -> Fact | None:
     timed = first.get("duration")
     if first.get("type") != "timed" or not isinstance(timed, dict):
         return None
-    n, unit = _int(timed.get("amount")), timed.get("type")
+    n, unit = int_value(timed.get("amount")), timed.get("type")
     if n is None or unit not in ("round", "minute", "hour", "day"):
         return None
-    shown = _plural(n, unit)
+    shown = plural(n, unit)
     evidence: tuple[tuple[str, ...], ...] = ((f"{n} {unit}", shown),)
     if first.get("concentration"):
         return Fact(
@@ -380,7 +382,8 @@ PROPERTIES = {
     "V": "versatile",
 }
 ARMOR_TYPES = {"LA": "light", "MA": "medium", "HA": "heavy", "S": "shield"}
-_NO_RARITY = {"none", "unknown", "unknown (magic)", "varies"}
+NO_RARITY = {"none", "unknown", "unknown (magic)", "varies", ""}
+_COINS = (("gp", 100), ("sp", 10), ("cp", 1))
 
 
 def _code(label: str, names: dict[str, str]) -> Renderer:
@@ -392,7 +395,7 @@ def _code(label: str, names: dict[str, str]) -> Renderer:
 
 
 def _rarity(field: str, value: Any) -> Fact | None:
-    if not isinstance(value, str) or not value or value.lower() in _NO_RARITY:
+    if not isinstance(value, str) or not value or value.lower() in NO_RARITY:
         return None
     return Fact(field, "rarity", value, ((value,),))
 
@@ -415,7 +418,7 @@ def _attunement(field: str, value: Any) -> Fact | None:
 
 def _feet(label: str) -> Renderer:
     def render(field: str, value: Any) -> Fact | None:
-        n = _int(value)
+        n = int_value(value)
         return None if n is None else Fact(field, label, f"{n} feet", ((f"{n} feet", f"{n} ft"),))
 
     return render
@@ -427,17 +430,22 @@ def _weight(field: str, value: Any) -> Fact | None:
     return Fact(field, "weight", f"{value:g} lb.", ((f"{value:g} lb", f"{value:g}lb"),))
 
 
-def _price(field: str, value: Any) -> Fact | None:
-    cp = _int(value)
+def price_coins(value: Any) -> tuple[int, str] | None:
+    """A price in copper pieces as (count, coin) in the largest coin that divides it."""
+    cp = int_value(value)
     if cp is None or cp <= 0:
         return None
-    for unit, size in (("gp", 100), ("sp", 10), ("cp", 1)):
-        if cp % size == 0:
-            n = cp // size
-            shown = f"{n:,} {unit}"
-            alternatives = (shown,) if n < 1000 else (shown, f"{n} {unit}")
-            return Fact(field, "price", shown, (alternatives,))
-    return None
+    return next((cp // size, unit) for unit, size in _COINS if cp % size == 0)
+
+
+def _price(field: str, value: Any) -> Fact | None:
+    coins = price_coins(value)
+    if coins is None:
+        return None
+    n, unit = coins
+    shown = f"{n:,} {unit}"
+    alternatives = (shown,) if n < 1000 else (shown, f"{n} {unit}")
+    return Fact(field, "price", shown, (alternatives,))
 
 
 def _properties(field: str, value: Any) -> Fact | None:
@@ -480,7 +488,7 @@ def _requirement(part: Any) -> tuple[str, list[tuple[str, ...]]] | None:
     words: list[str] = []
     evidence: list[tuple[str, ...]] = []
     for key, value in part.items():
-        if key == "level" and _int(value) is not None:
+        if key == "level" and int_value(value) is not None:
             words.append(f"level {value}")
             evidence.append((f"level {value}", f"{ordinal(value)} level"))
         elif key == "race" and isinstance(value, list):
@@ -494,7 +502,7 @@ def _requirement(part: Any) -> tuple[str, list[tuple[str, ...]]] | None:
                 if not isinstance(choice, dict):
                     return None
                 for ability, score in choice.items():
-                    if ability not in ABILITIES or _int(score) is None:
+                    if ability not in ABILITIES or int_value(score) is None:
                         return None
                     words.append(f"{ABILITIES[ability]} {score}")
                     evidence.append((f"{ABILITIES[ability]} {score}",))
@@ -530,7 +538,7 @@ def _skills(field: str, value: Any) -> Fact | None:
 
 def _dc(label: str) -> Renderer:
     def render(field: str, value: Any) -> Fact | None:
-        n = _int(value)
+        n = int_value(value)
         return None if n is None else Fact(field, label, f"DC {n}", ((f"DC {n}",),))
 
     return render

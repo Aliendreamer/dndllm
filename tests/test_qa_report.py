@@ -15,9 +15,9 @@ def test_report_shows_counts_drops_and_speed(tmp_path):
     assert "by system: D&D 5e (2024)" in text and "Cosmere" in text
     assert "by origin: template" in text and "llm" in text
     assert "by style: stat" in text and "explain" in text
-    assert "template pairs by field: Spell.level 2, Spell.school 2, Monster.ac 1" in text
-    assert "dropped: unsupported fact 9" in text
-    assert "documents: asked 9, from storage 0, without an entity 1" in text
+    assert "template pairs by field: Monster.ac 2, Monster.alignment 2, Monster.cr 2" in text
+    assert "dropped: unsupported fact 10" in text
+    assert "documents: asked 10, from storage 0, without an entity 1" in text
     assert "by book kind: core" in text and "adventure" in text and "setting" in text
     assert "speed: 100 output tokens/s" in text
     assert "by book:" in text and "Alpha Handbook" in text
@@ -27,7 +27,7 @@ def test_report_after_a_build_from_storage(tmp_path):
     cfg = load_config(write_setup(tmp_path))
     build_pairs(cfg, FakeClient())
     text = format_build(build_pairs(cfg, FakeClient()), str(cfg.out_dir))
-    assert "asked 0, from storage 9" in text
+    assert "asked 0, from storage 10" in text
     assert "speed: no documents sent to the model" in text
 
 

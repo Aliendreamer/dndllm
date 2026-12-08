@@ -17,6 +17,17 @@ def test_valid_config(tmp_path: Path) -> None:
     assert cfg.sources[1].skip and not cfg.sources[0].skip
     assert cfg.sources[3].title == "Brand New" and cfg.sources[0].title == ""
     assert cfg.max_tokens == 120
+    assert cfg.dnd_config == tmp_path / "dnd.yaml"
+    tbx, mcx, hb = cfg.entry_sources
+    assert (tbx.id, tbx.alias) == ("TBX", "TB")
+    assert (mcx.setting, mcx.title, mcx.edition) == ("Multiverse", "Monster Collection", "2014")
+    assert hb.skip == "homebrew-like extras"
+
+
+def test_entry_sources_are_optional(tmp_path: Path) -> None:
+    raw = make_raw(tmp_path)
+    del raw["entry_sources"]
+    assert parse_config(raw).entry_sources == ()
 
 
 @pytest.mark.parametrize(
@@ -36,6 +47,15 @@ def test_valid_config(tmp_path: Path) -> None:
             {"sources": [{"id": "TB", "skip": "a"}, {"id": "TB", "skip": "b"}]},
             "TB",
         ),
+        ({"dnd_config": ""}, "dnd_config"),
+        ({"entry_sources": [{"id": "PSX", "alias": "NOPE"}]}, "alias"),
+        ({"entry_sources": [{"id": "PSX"}]}, "PSX"),
+        ({"entry_sources": [{"id": "PSX", "alias": "TB", "skip": "x"}]}, "alias"),
+        ({"entry_sources": [{"id": "M", "setting": "Multiverse", "title": "M"}]}, "edition"),
+        ({"entry_sources": [{"id": "M", "setting": "S", "title": "M", "edition": "5"}]}, "edition"),
+        ({"entry_sources": [{"id": "M", "setting": "S", "edition": "2014"}]}, "title"),
+        ({"entry_sources": [{"id": "TB", "skip": "x"}]}, "TB"),
+        ({"entry_sources": [{"id": "PSX", "alias": "TB", "colour": 1}]}, "colour"),
     ],
 )
 def test_invalid_config_names_the_field(tmp_path: Path, change: dict, field: str) -> None:

@@ -6,6 +6,7 @@ from collections import Counter, defaultdict
 
 from dndllm.documents import QUIZ, TRAIN, VAL
 from dndllm.fivetools.build import BuildResult
+from dndllm.fivetools.entries import ENTRY_COUNTS
 from dndllm.text import ESTIMATE_RULE, fmt_tokens
 
 _DROPS = ("empty", "duplicates", "cut for size", "untitled chapters")
@@ -57,6 +58,10 @@ def format_build(result: BuildResult, out_dir: str) -> str:
     lines.append(
         "  dropped: " + (", ".join(f"{n} {totals[n]:,}" for n in _DROPS if totals[n]) or "none")
     )
+    lines.append(f"  entries ({', '.join(result.entries)}):")
+    for kind, counted in result.entries.items():
+        shown = ", ".join(f"{name} {counted[name]:,}" for name in ENTRY_COUNTS if counted[name])
+        lines.append(f"    {kind:<8} {shown or 'none'}")
     warned = ", ".join(f"{w} {n:,}" for w, n in result.warnings.most_common())
     lines.append(f"  warnings (documents): {warned or 'none'}")
     lines.append(f"  skipped sources ({len(result.skipped)}):")

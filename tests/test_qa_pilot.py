@@ -41,7 +41,7 @@ def test_the_full_build_reuses_the_pilot_replies(tmp_path):
     run_pilot(cfg, FakeClient(), sample=4)
     client = FakeClient()
     result = build_pairs(cfg, client)
-    assert len(client.asked) == 5 and result.stats["documents from storage"] == 4
+    assert len(client.asked) == 6 and result.stats["documents from storage"] == 4
 
 
 def _many_fivetools_docs() -> list[dict]:

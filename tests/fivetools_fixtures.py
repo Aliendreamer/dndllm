@@ -1,7 +1,9 @@
 """A tiny offline 5etools tree: two books (one skipped) and two adventures, plus its config.
 
 Layout mirrors `sources/5etools`: `books.json`, `adventures.json`, `book/book-<id>.json`,
-`adventure/adventure-<id>.json` (ids lowercased in file names).
+`adventure/adventure-<id>.json` (ids lowercased in file names), and the entry files:
+`bestiary/`, `spells/`, `items.json`, `items-base.json`. A tiny canonical folder and D&D config
+sit beside it (`canonical/`, `dnd.yaml`).
 """
 
 from __future__ import annotations
@@ -259,6 +261,173 @@ REF_DATA = {
 }
 
 
+def monster(name: str, source: str, **fields) -> dict:
+    """A small 5etools monster: AC 12, 13 (3d8) hit points, challenge 1/4."""
+    return {
+        "name": name,
+        "source": source,
+        "page": 7,
+        "size": ["M"],
+        "type": "humanoid",
+        "alignment": ["N", "G"],
+        "ac": [12],
+        "hp": {"average": 13, "formula": "3d8"},
+        "speed": {"walk": 20, "fly": 50},
+        "str": 10,
+        "dex": 14,
+        "con": 10,
+        "int": 11,
+        "wis": 12,
+        "cha": 11,
+        "skill": {"perception": "+5"},
+        "passive": 15,
+        "languages": ["Auran"],
+        "cr": "1/4",
+        "trait": [{"name": "Keen Sight", "entries": ["The brute sees in dim light."]}],
+        "action": [
+            {
+                "name": "Club",
+                "entries": [
+                    "{@atk mw} {@hit 4} to hit, reach 5 ft., one target. {@h}5 ({@damage 1d6 + 2}) "
+                    "bludgeoning damage."
+                ],
+            }
+        ],
+        **fields,
+    }
+
+
+def _copy(name: str, source: str, base: str, base_source: str, **copy) -> dict:
+    return {"name": name, "source": source, "_copy": {"name": base, "source": base_source, **copy}}
+
+
+BESTIARY = {
+    "bestiary-tb.json": [monster("Test Beast", "TB")],
+    "bestiary-xb.json": [monster("Base Brute", "XB")],  # a skipped source: only a copy base
+    "bestiary-cos.json": [
+        _copy(
+            "Strahd Brute",
+            "CoS",
+            "Base Brute",
+            "XB",
+            _mod={
+                "*": {"mode": "replaceTxt", "replace": "brute", "with": "strahd brute"},
+                "action": {
+                    "mode": "appendArr",
+                    "items": {"name": "Bite", "entries": ["The strahd brute bites."]},
+                },
+            },
+        ),
+        _copy("Templated Brute", "CoS", "Base Brute", "XB", _templates=[{"name": "Zombie"}]),
+        _copy("Lost Brute", "CoS", "Nobody", "XB"),
+        _copy("Odd Brute", "CoS", "Base Brute", "XB", _mod={"trait": {"mode": "explodeArr"}}),
+        monster("Goblin", "CoS"),  # canonical has a 2014 Goblin
+        monster("Test Beast", "CoS"),  # TB, earlier in the config, has it in the same edition
+    ],
+    "bestiary-new.json": [monster("Goblin", "NEW")],  # 2024: the canonical Goblin is 2014
+    "bestiary-tbx.json": [monster("Alias Beast", "TBX")],
+    "bestiary-mcx.json": [monster("Collection Beast", "MCX")],
+    "bestiary-hb.json": [monster("Homebrew Beast", "HB")],
+}
+
+TEST_BOLT = {
+    "name": "Test Bolt",
+    "source": "TB",
+    "page": 9,
+    "level": 3,
+    "school": "V",
+    "time": [{"number": 1, "unit": "action"}],
+    "range": {"type": "point", "distance": {"type": "feet", "amount": 150}},
+    "components": {"v": True, "s": True, "m": "a bit of fleece"},
+    "duration": [
+        {"type": "timed", "duration": {"type": "minute", "amount": 1}, "concentration": True}
+    ],
+    "entries": ["A bolt of test energy deals {@damage 8d6} lightning damage."],
+    "entriesHigherLevel": [
+        {
+            "type": "entries",
+            "name": "At Higher Levels",
+            "entries": ["The damage increases by {@dice 1d6} for each slot level above 3rd."],
+        }
+    ],
+}
+
+SPELLS = {
+    "spells-tb.json": [TEST_BOLT],
+    "spells-xb.json": [{**TEST_BOLT, "name": "Covered Bolt", "source": "XB"}],
+}
+
+ITEMS = [
+    {
+        "name": "Test Sword",
+        "source": "TB",
+        "type": "M",
+        "rarity": "none",
+        "weaponCategory": "martial",
+        "dmg1": "1d8",
+        "dmgType": "S",
+        "property": ["V"],
+        "weight": 3,
+        "value": 1500,
+    },
+    {"name": "Test Plate", "source": "TB", "type": "HA", "rarity": "none", "ac": 18, "weight": 65},
+    {
+        "name": "Test Amulet",
+        "source": "TB",
+        "type": "W",
+        "rarity": "rare",
+        "reqAttune": True,
+        "wondrous": True,
+        "entries": ["While wearing this amulet, you can't be tested."],
+    },
+    {"name": "Test Kit", "source": "TB", "type": "AT", "rarity": "none", "value": 2500},
+]
+
+ITEMS_BASE = {
+    "baseitem": [{"name": "Plain Dagger", "source": "XB", "type": "M", "rarity": "none"}],
+    "itemType": [
+        {"name": "Melee Weapon", "abbreviation": "M", "source": "PHB"},
+        {"name": "Heavy Armor", "abbreviation": "HA", "source": "PHB"},
+        {"name": "Artisan's Tools", "abbreviation": "AT", "source": "PHB"},
+    ],
+    "itemProperty": [
+        {"abbreviation": "V", "source": "PHB", "entries": [{"name": "Versatile", "entries": []}]}
+    ],
+}
+
+# the canonical entities compared with: a 2014 Goblin only (fields are not needed for the check)
+CANONICAL = [
+    {"id": "mm14.monster.goblin", "type": "Monster", "name": "Goblin", "edition": "Edition2014"},
+    {"id": "phb14.spell.fireball", "type": "Spell", "name": "Fireball", "edition": "Edition2014"},
+]
+
+
+def _write_entries(src: Path, root: Path) -> None:
+    (src / "bestiary").mkdir()
+    (src / "spells").mkdir()
+    index = {}
+    for name, monsters in BESTIARY.items():
+        (src / "bestiary" / name).write_text(json.dumps({"monster": monsters}))
+        index[monsters[0]["source"]] = name
+    (src / "bestiary" / "index.json").write_text(json.dumps(index))
+    for name, spells in SPELLS.items():
+        (src / "spells" / name).write_text(json.dumps({"spell": spells}))
+    spell_index = {spells[0]["source"]: name for name, spells in SPELLS.items()}
+    (src / "spells" / "index.json").write_text(json.dumps(spell_index))
+    classes = {"TB": {"Test Bolt": {"class": [{"name": "Wizard", "source": "PHB"}]}}}
+    (src / "spells" / "sources.json").write_text(json.dumps(classes))
+    (src / "items.json").write_text(json.dumps({"item": ITEMS}))
+    (src / "items-base.json").write_text(json.dumps(ITEMS_BASE))
+    canonical = root / "canonical"
+    canonical.mkdir()
+    (canonical / "mm14.json").write_text(json.dumps({"entities": CANONICAL}))
+    (root / "dnd.yaml").write_text(
+        f"source_dir: {canonical}\nout_dir: {root / 'dnd_out'}\nseed: 1\nval_fraction: 0.02\n"
+        "quiz_fraction: 0.05\nbooks:\n"
+        "  - {file: mm14.json, title: Monster Manual, setting: Multiverse, book_kind: core}\n"
+    )
+
+
 def make_tree(root: Path) -> Path:
     """Write the 5etools fixture under `root/5etools`; return that folder."""
     src = root / "5etools"
@@ -274,6 +443,7 @@ def make_tree(root: Path) -> Path:
     }
     for rel, data in files.items():
         (src / rel).write_text(json.dumps({"data": data}))
+    _write_entries(src, root)
     return src
 
 
@@ -285,6 +455,7 @@ def make_raw(root: Path, **changes) -> dict:
         "val_fraction": 0.02,
         "quiz_fraction": 0.05,
         "max_tokens": 120,
+        "dnd_config": str(root / "dnd.yaml"),
         "sources": [
             {"id": "TB", "setting": "Multiverse", "book_kind": "supplement"},
             {"id": "XB", "skip": "covered by the canonical entities"},
@@ -295,6 +466,16 @@ def make_raw(root: Path, **changes) -> dict:
                 "book_kind": "adventure",
                 "title": "Brand New",
             },
+        ],
+        "entry_sources": [
+            {"id": "TBX", "alias": "TB"},
+            {
+                "id": "MCX",
+                "setting": "Multiverse",
+                "title": "Monster Collection",
+                "edition": "2014",
+            },
+            {"id": "HB", "skip": "homebrew-like extras"},
         ],
     }
     raw.update(changes)

@@ -4,6 +4,10 @@
 # optional title; default title is the 5etools name) or skipped with a reason. The list order
 # is the build order: when two sections have the same text, the earlier source keeps it.
 # Book kinds: core, supplement, setting, adventure, extra (cookbooks, card guides, crochet, …).
+#
+# Monsters, spells and items (see openspec/changes/5etools-stat-blocks) take their source's
+# mapping; a skipped source skips its entries. entry_sources lists the other sources entries name:
+# an alias of a listed source, a source of its own (setting, title, edition), or a skip.
 
 source_dir: sources/5etools   # 5etools v2.28.0, committed git-crypt encrypted; read-only
 out_dir: data/dnd_5etools     # committed git-crypt encrypted
@@ -11,6 +15,7 @@ seed: 1234
 val_fraction: 0.02    # held out completely (validation loss)
 quiz_fraction: 0.05   # trained on, but never turned into Q&A (knowledge quiz)
 max_tokens: 1500      # longer sections are cut again at their titled entries
+dnd_config: configs/dnd.yaml  # monsters, spells and items its canonical entities have are skipped
 
 sources:
   # books, by publication date
@@ -174,3 +179,26 @@ sources:
   - {id: "WttHC", setting: "Stranger Things", book_kind: adventure}  # Stranger Things: Welcome to the Hellfire Club
   - {id: "FRAiF-TLLoL", setting: "Forgotten Realms", book_kind: adventure}  # The Lost Library of Lethchauntos
   - {id: "FFotR", setting: "Eberron", book_kind: adventure}  # Fated Flight of the Recluse
+
+entry_sources:
+  # Plane Shift spellings in the bestiary and items
+  - {id: "PSZ", alias: "PS-Z"}
+  - {id: "PSI", alias: "PS-I"}
+  - {id: "PSK", alias: "PS-K"}
+  - {id: "PSA", alias: "PS-A"}
+  - {id: "PSX", alias: "PS-X"}
+  - {id: "PSD", alias: "PS-D"}
+  # the Yawning Portal compilation's shared bestiary and items (its chapters are adventures above)
+  - {id: "TftYP", setting: "Multiverse", title: "Tales from the Yawning Portal", edition: "2014"}
+  # sources with entries only, no book or adventure text in 5etools
+  - {id: "RoTOS", setting: "Forgotten Realms", title: "The Rise of Tiamat Online Supplement", edition: "2014"}
+  - {id: "EET", setting: "Multiverse", title: "Elemental Evil: Trinkets", edition: "2014"}
+  - {id: "ESK", setting: "Forgotten Realms", title: "Essentials Kit", edition: "2014"}
+  - {id: "MFF", setting: "Multiverse", title: "Mordenkainen's Fiendish Folio", edition: "2014"}
+  - {id: "SADS", setting: "Multiverse", title: "Sapphire Anniversary Dice Set", edition: "2014"}
+  - {id: "MCV1SC", setting: "Spelljammer", title: "Monstrous Compendium Volume 1: Spelljammer Creatures", edition: "2014"}
+  - {id: "VD", setting: "Multiverse", title: "Vecna Dossier", edition: "2014"}
+  - {id: "MCV2DC", setting: "Dragonlance", title: "Monstrous Compendium Volume 2: Dragonlance Creatures", edition: "2014"}
+  - {id: "MCV3MC", setting: "Minecraft", title: "Monstrous Compendium Volume 3: Minecraft Creatures", edition: "2014"}
+  - {id: "HAT-LMI", setting: "Forgotten Realms", title: "Honor Among Thieves: Legendary Magic Items", edition: "2014"}
+  - {id: "MisMV1", setting: "Multiverse", title: "Misplaced Monsters: Volume 1", edition: "2014"}

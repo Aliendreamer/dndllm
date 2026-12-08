@@ -38,14 +38,15 @@ there.
 
 Phases 1 and 2 are done: the documents, tokenizer and token files are on disk (2.64B tokens,
 5etools included; change `5etools-documents` archived 2026-12-07). The Q&A generator is built
-and piloted on 50 documents; its full run (about 24 h of GPU for D&D and Cosmere) has not been
-done yet. Decided on
-2026-12-07, in this order, each its own OpenSpec change:
+and piloted on 50 documents; its full run (about 24 h of GPU for D&D and Cosmere, about 29 h more
+for 5etools) has not been done yet. Decided on 2026-12-07, in this order, each its own OpenSpec
+change:
 
-1. **5etools Q&A pairs:** feed the 5etools documents into Q&A generation (it reads only the
-   dnd and cosmere documents today).
-2. **5etools stat blocks:** bestiary, spells and items from the 5etools sources the canonical
-   entities do not cover.
+1. ~~**5etools Q&A pairs**~~ done (change `5etools-qa`, archived 2026-12-07): the 5etools
+   documents are a third Q&A input, with an adventure prompt.
+2. ~~**5etools stat blocks**~~ done (change `5etools-stat-blocks`, archived 2026-12-09): 2,262
+   monsters, 40 spells and 666 items the canonical entities do not cover, as documents with
+   template fact pairs (`data/dnd_5etools/fields.jsonl`); 5etools tokens 6.8M → 7.9M.
 3. **Shared-code cleanup:** move the header, document id, document fields and report helpers
    copied between Cosmere and 5etools into shared modules; share the CLI test helper.
 4. **Phase 3:** model and training loop.
@@ -171,10 +172,8 @@ evaluations.
 - More game systems through the same pipeline (re-tokenize if the new
   system's vocabulary is poorly covered).
 - Better Q&A data (paraphrased or generated questions).
-- **To discuss:** stat blocks of the creatures that appear only in adventures. The 5etools
-  adventures name 672 embedded stat blocks (`Stat block: <name>`). Their full text is in the
-  5etools bestiary, which we do not read yet. Most of these creatures (goblins, wights, …) are
-  already in the canonical D&D data, so only the adventure-only ones would add anything.
+- 5etools fluff text (creature lore), magic item variants, and the other 5etools categories
+  (feats, backgrounds, …) are not read yet; lair actions and regional effects are not rendered.
 - Longer context.
 - Hook the model into the `DndMcpAICsharpFun` app or its Grafana
   monitoring.

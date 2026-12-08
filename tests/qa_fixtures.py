@@ -61,6 +61,25 @@ GOAT_FIELDS = {
     "cha": 5,
     "cr": "1/4",
 }
+ASH_WOLF = (
+    "Ash Wolf\n"
+    "Medium beast, unaligned\n"
+    "Armor Class 13 (natural armor)\n"
+    "Hit Points 11 (2d8 + 2)\n"
+    "Speed 40 ft.\n"
+    "Challenge 1/4\n"
+    "Keen Smell. The ash wolf has advantage on checks that rely on smell."
+)
+ASH_WOLF_FIELDS = {
+    "size": ["M"],
+    "type": "beast",
+    "alignment": ["U"],
+    "ac": [{"ac": 13, "from": ["natural armor"]}],
+    "hp": {"average": 11, "formula": "2d8 + 2"},
+    "speed": {"walk": 40},
+    "cr": "1/4",
+}
+ASH_WOLF_ID = "VH/Bestiary › Ash Wolf"
 FROST_FIELDS_2024 = {
     "level": 2,
     "school": "V",
@@ -162,6 +181,11 @@ def fivetools_docs() -> list[dict]:
             **common,
         ),
         doc("vh.secret", VARNHOLD_TOWN.replace("Orsk", "Brell"), holdout="val", **adventure),
+        doc(
+            ASH_WOLF_ID,
+            ASH_WOLF,
+            **{**adventure, "book_kind": "bestiary", "etype": "Monster"},
+        ),
     ]
 
 
@@ -200,6 +224,8 @@ def write_setup(root: Path, **qa_changes) -> Path:
     write_docs(dnd_out, dnd_docs())
     write_docs(cosmere_out, cosmere_docs())
     write_docs(five_out, fivetools_docs())
+    fields = {"id": ASH_WOLF_ID, "fields": ASH_WOLF_FIELDS}
+    (five_out / "fields.jsonl").write_text(json.dumps(fields) + "\n")
     dnd_cfg = {
         "source_dir": str(canonical),
         "out_dir": str(dnd_out),
@@ -228,6 +254,7 @@ def write_setup(root: Path, **qa_changes) -> Path:
         root,
         out_dir=str(five_out),
         sources=[{"id": "VH", "setting": "Greyhawk", "book_kind": "adventure"}],
+        entry_sources=[],
     )
     (root / "5etools.yaml").write_text(yaml.safe_dump(five_cfg, sort_keys=False))
     qa = {

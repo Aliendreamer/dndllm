@@ -164,3 +164,41 @@ Revised 2026-12-06 (qa-generation change):
   files); pairs carry system/edition/setting/book columns, rendering into the prompt is SFT's job;
   per-document cache keyed by text + prompt version + model, resumable; ~50-document pilot for the
   user to read and a speed measurement before the full run; Ollama address is config.
+
+Revised 2026-12-07 (5etools-qa change, archived 2026-12-07-5etools-qa, commit 672b541):
+- **Third input: the 5etools documents** (approach A: `fivetools_config` in configs/qa.yaml, wired
+  like D&D and Cosmere; a general input list waits for the shared-code cleanup). Model pairs only.
+- **User intent:** the model gives adventure facts now; adventure-building pairs (proposing actions)
+  come later, after the Qwen judge experiment, because invented answers cannot be quote-checked.
+- **Adventure prompt by `book_kind == "adventure"`, any system** (Cosmere adventures too), own
+  version (`adventure-3`); player prompt unchanged at 4, so its cached replies stay valid. Shapes
+  plain 40 / location 20 / situation 20 / running 20; every question must contain the exact title.
+- **Tuned in the pilot** (`qa pilot --source dnd_5etools`, 30 adventure + 20 other documents):
+  - adventure-2: the example "area K20" leaked into documents without area labels → removed; names
+    only as the document writes them. adventure-3: no counting or adding up, digits or words.
+  - Check additions (all documents): area labels ("K21") in a question must be in the text; number
+    words in an answer must be in the text in words or digits (catches "eleven" = 12 beds − 1,
+    keeps "twenty-five gold pieces" for 25 gp). Lone "one" and ordinals are not checked.
+  - Final pilot: 95 kept (adventure 50, other 45), 0 title drops, 6.1 s/document; full 5etools run
+    ≈ 29 GPU h (all three inputs ≈ 50+ h), only on the user's go-ahead, likely after the judge
+    experiment.
+- Known, not fixed: the player prompt can ask without naming its subject ("the recipe"); for a
+  later player-prompt tuning.
+
+Revised 2026-12-09 (5etools-stat-blocks change, archived 2026-12-09-5etools-stat-blocks):
+- **5etools bestiary, spells and items as documents** (approach A: the 5etools build reads them;
+  sources/5etools v2.28.0, git-crypt). Each entry takes its source's setting from
+  `entry_sources` in configs/5etools.yaml (aliases like PSZ→PS-Z; sources of their own need
+  setting, title, edition; or skip). Every source must be listed, or the build stops.
+- **Skip order:** source skipped → canonical has kind+name+edition → an earlier 5etools source has
+  name+edition → copy cannot be resolved (template copies, unknown change, missing base). All
+  counted in the build report. Duplicates after rendering are keyed by name + body (different
+  creatures can share a block).
+- **`_copy` resolved** (copies.py): replaceTxt keeps item names and `{@tags}` unchanged; JS `$1`;
+  any change that cannot apply counts as unknown change, never a guess.
+- **Text uses the Q&A templates' words**, and `fields.jsonl` keeps the verbatim 5etools fields, so
+  the templates make stat-fact pairs: ~30,200, 0.1% not in text (swarms). Entries with a warning
+  never go to quiz; hold-out strata are the entity type.
+- Result: 2,262 monsters, 40 spells, 666 items; sections and their sets unchanged; 5etools tokens
+  6.8M → 7.9M (total 2.64B).
+- Found on the way: an alignment list with chances crashed `alignment_words`; now unparsed.
