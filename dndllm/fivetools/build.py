@@ -10,7 +10,16 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from dndllm.documents import PATH_SEP, BuildError, HoldoutSettings, chapter, write_documents
+from dndllm.documents import (
+    PATH_SEP,
+    BuildError,
+    HoldoutSettings,
+    chapter,
+    header_line,
+    make_document,
+    unique_id,
+    write_documents,
+)
 from dndllm.fivetools.blocks import CARDS_FILE, REF_FILES, Refs
 from dndllm.fivetools.config import FivetoolsConfig, SourceConfig
 from dndllm.fivetools.copies import PROVENANCE
@@ -28,7 +37,7 @@ from dndllm.fivetools.sections import Section, split_sections
 from dndllm.fivetools.statblocks import entry_text, item_type
 from dndllm.io import write_atomic
 from dndllm.qa.templates import ARMOR_TYPES, NO_RARITY
-from dndllm.text import est_tokens, text_sha1
+from dndllm.text import text_sha1
 
 SOURCE = "dnd_5etools"
 SYSTEM = "D&D 5e"
@@ -89,42 +98,34 @@ def mapped_sources(
 
 
 def header(setting: str, title: str, path: tuple[str, ...]) -> str:
-    system = SYSTEM if setting == MULTIVERSE else f"{SYSTEM} ({setting})"
-    return f"{system} · {title} · {PATH_SEP.join(path)}"
+    qualifier = "" if setting == MULTIVERSE else setting
+    return header_line(SYSTEM, title, PATH_SEP.join(path), qualifier)
 
 
 def document_id(source_id: str, path: tuple[str, ...], used: set[str]) -> str:
     """`<source id>/<heading path>`, with ` #2`, ` #3`, … for a repeated path in the source."""
-    base = f"{source_id}/{PATH_SEP.join(path)}"
-    doc_id, n = base, 1
-    while doc_id in used:
-        n += 1
-        doc_id = f"{base} #{n}"
-    used.add(doc_id)
-    return doc_id
+    return unique_id(f"{source_id}/{PATH_SEP.join(path)}", used, " #")
 
 
 def _document(source: SourceConfig, info: SourceInfo, section: Section, doc_id: str) -> dict:
     title = source.title or info.name
-    text = f"{header(source.setting, title, section.path)}\n\n{section.body}"
-    return {
-        "id": doc_id,
-        "source": SOURCE,
-        "text": text,
-        "est_tokens": est_tokens(text),
-        "sha1": text_sha1(text).hex(),
-        "system": SYSTEM,
-        "edition": EDITION,
-        "source_edition": source_edition(info.published),
-        "setting": source.setting,
-        "book_kind": source.book_kind,
-        "book": info.id,
-        "book_title": title,
-        "type": SECTION,
-        "name": PATH_SEP.join(section.path),
-        "page": section.page,
-        "checks_failed": sorted(section.warnings),
-    }
+    return make_document(
+        header=header(source.setting, title, section.path),
+        body=section.body,
+        id=doc_id,
+        source=SOURCE,
+        system=SYSTEM,
+        edition=EDITION,
+        source_edition=source_edition(info.published),
+        setting=source.setting,
+        book_kind=source.book_kind,
+        book=info.id,
+        book_title=title,
+        type=SECTION,
+        name=PATH_SEP.join(section.path),
+        page=section.page,
+        checks_failed=sorted(section.warnings),
+    )
 
 
 ENTRY_KINDS = {  # kind -> (heading in the document path, book kind)
@@ -151,26 +152,24 @@ def _entry_document(
     entry: Entry, path: tuple[str, str], body: str, warnings: set[str], doc_id: str
 ) -> dict:
     source, data = entry.source, entry.data
-    text = f"{header(source.setting, source.title, path)}\n\n{body}"
     page = data.get("page")
-    return {
-        "id": doc_id,
-        "source": SOURCE,
-        "text": text,
-        "est_tokens": est_tokens(text),
-        "sha1": text_sha1(text).hex(),
-        "system": SYSTEM,
-        "edition": EDITION,
-        "source_edition": source.edition,
-        "setting": source.setting,
-        "book_kind": ENTRY_KINDS[entry.kind][1],
-        "book": source.id,
-        "book_title": source.title,
-        "type": entry_type(entry.kind, data),
-        "name": data["name"],
-        "page": page if isinstance(page, int) else None,
-        "checks_failed": sorted(warnings),
-    }
+    return make_document(
+        header=header(source.setting, source.title, path),
+        body=body,
+        id=doc_id,
+        source=SOURCE,
+        system=SYSTEM,
+        edition=EDITION,
+        source_edition=source.edition,
+        setting=source.setting,
+        book_kind=ENTRY_KINDS[entry.kind][1],
+        book=source.id,
+        book_title=source.title,
+        type=entry_type(entry.kind, data),
+        name=data["name"],
+        page=page if isinstance(page, int) else None,
+        checks_failed=sorted(warnings),
+    )
 
 
 def entry_fields(data: dict) -> dict:

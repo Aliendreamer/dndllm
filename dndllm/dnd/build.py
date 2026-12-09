@@ -13,8 +13,14 @@ from pathlib import Path
 
 from dndllm.dnd.clean import clean_page
 from dndllm.dnd.config import BookConfig, DndConfig
-from dndllm.documents import BuildError, HoldoutSettings, write_documents
-from dndllm.text import est_tokens, text_sha1
+from dndllm.documents import (
+    BuildError,
+    HoldoutSettings,
+    header_line,
+    make_document,
+    write_documents,
+)
+from dndllm.text import text_sha1
 
 SYSTEM = "D&D 5e"
 SOURCE = "dnd"
@@ -52,26 +58,24 @@ def _document(book: BookConfig, entity: dict, body: str) -> dict:
     source_edition = entity["edition"].removeprefix("Edition")
     # only the core books are edition-specific; the header names the edition just for them
     edition = source_edition if book.book_kind == "core" else BOTH
-    system = f"{SYSTEM} ({edition})" if edition != BOTH else SYSTEM
-    text = f"{system} · {book.title} · {label}: {name}\n\n{body}"
-    return {
-        "id": entity["id"],
-        "source": SOURCE,
-        "text": text,
-        "est_tokens": est_tokens(text),
-        "sha1": text_sha1(text).hex(),
-        "system": SYSTEM,
-        "edition": edition,
-        "source_edition": source_edition,
-        "setting": book.setting,
-        "book_kind": book.book_kind,
-        "book": entity["sourceBook"],
-        "book_title": book.title,
-        "type": entity["type"],
-        "name": name,
-        "page": int(entity.get("page") or 0),
-        "checks_failed": [c["name"] for c in entity.get("checks") or [] if not c.get("passed")],
-    }
+    qualifier = edition if edition != BOTH else ""
+    return make_document(
+        header=header_line(SYSTEM, book.title, f"{label}: {name}", qualifier),
+        body=body,
+        id=entity["id"],
+        source=SOURCE,
+        system=SYSTEM,
+        edition=edition,
+        source_edition=source_edition,
+        setting=book.setting,
+        book_kind=book.book_kind,
+        book=entity["sourceBook"],
+        book_title=book.title,
+        type=entity["type"],
+        name=name,
+        page=int(entity.get("page") or 0),
+        checks_failed=[c["name"] for c in entity.get("checks") or [] if not c.get("passed")],
+    )
 
 
 def collect_documents(cfg: DndConfig) -> tuple[list[dict], CollectReport]:

@@ -16,9 +16,18 @@ from dndllm.cosmere.config import BookConfig, CosmereConfig
 from dndllm.cosmere.extract import BookExtract, ExtractRules, Signature, Slot, extract_book
 from dndllm.cosmere.pdf import read_pages
 from dndllm.cosmere.sections import Section, SectionRules, split_sections
-from dndllm.documents import PATH_SEP, BuildError, HoldoutSettings, chapter, write_documents
+from dndllm.documents import (
+    PATH_SEP,
+    BuildError,
+    HoldoutSettings,
+    chapter,
+    header_line,
+    make_document,
+    unique_id,
+    write_documents,
+)
 from dndllm.io import write_json
-from dndllm.text import est_tokens, text_sha1
+from dndllm.text import text_sha1
 
 SYSTEM = "Cosmere"
 SOURCE = "cosmere"
@@ -103,42 +112,34 @@ def learn_catalog(books: list[BookExtract]) -> dict[Signature, str]:
 
 
 def header(setting: str, title: str, path: tuple[str, ...]) -> str:
-    system = SYSTEM if setting == NO_SETTING else f"{SYSTEM} ({setting})"
-    return f"{system} · {title} · {PATH_SEP.join(path)}"
+    qualifier = "" if setting == NO_SETTING else setting
+    return header_line(SYSTEM, title, PATH_SEP.join(path), qualifier)
 
 
 def document_id(key: str, path: tuple[str, ...], used: set[str]) -> str:
     """`<book key>.<slug of each path part>`, with -2, -3, … for a repeat within the book."""
     slug = ".".join(_SLUG.sub("-", p.lower()).strip("-") or "x" for p in path)
-    base = f"{key}.{slug}"
-    doc_id, n = base, 1
-    while doc_id in used:
-        n += 1
-        doc_id = f"{base}-{n}"
-    used.add(doc_id)
-    return doc_id
+    return unique_id(f"{key}.{slug}", used, "-")
 
 
 def _document(book: BookConfig, section: Section, doc_id: str, body: str) -> dict:
-    text = f"{header(book.setting, book.title, section.path)}\n\n{body}"
-    return {
-        "id": doc_id,
-        "source": SOURCE,
-        "text": text,
-        "est_tokens": est_tokens(text),
-        "sha1": text_sha1(text).hex(),
-        "system": SYSTEM,
-        "edition": "",
-        "source_edition": "",
-        "setting": book.setting,
-        "book_kind": book.book_kind,
-        "book": book.key,
-        "book_title": book.title,
-        "type": "Section",
-        "name": PATH_SEP.join(section.path),
-        "page": section.page,
-        "checks_failed": sorted(section.warnings),
-    }
+    return make_document(
+        header=header(book.setting, book.title, section.path),
+        body=body,
+        id=doc_id,
+        source=SOURCE,
+        system=SYSTEM,
+        edition="",
+        source_edition="",
+        setting=book.setting,
+        book_kind=book.book_kind,
+        book=book.key,
+        book_title=book.title,
+        type="Section",
+        name=PATH_SEP.join(section.path),
+        page=section.page,
+        checks_failed=sorted(section.warnings),
+    )
 
 
 def _icon_counts(extract: BookExtract, catalog: dict[Signature, str]) -> Counter:

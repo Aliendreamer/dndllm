@@ -7,7 +7,8 @@ from collections import Counter
 
 from dndllm.cosmere.build import BuildResult
 from dndllm.documents import QUIZ, TRAIN, VAL
-from dndllm.text import ESTIMATE_RULE, fmt_tokens
+from dndllm.report import missing_lines, summary_lines
+from dndllm.text import fmt_tokens
 
 # counts shown per book, in this order (missing counts are 0)
 _COUNTS = (
@@ -53,13 +54,9 @@ def _book_lines(title: str, docs: list[dict], stats: Counter) -> list[str]:
 
 def format_build(result: BuildResult, out_dir: str) -> str:
     docs = result.docs
-    total = sum(d["est_tokens"] for d in docs)
-    sets = Counter(d["holdout"] for d in docs)
     low, mid, high = section_sizes(docs)
-    lines = [
-        f"dndllm cosmere build → {out_dir} (token counts are estimates: {ESTIMATE_RULE})",
-        f"  documents {len(docs):,}, {fmt_tokens(total)} tokens: train {sets[TRAIN]:,}, "
-        f"quiz {sets[QUIZ]:,} (trained on, no Q&A), val {sets[VAL]:,} (held out)",
+    lines = summary_lines("cosmere", docs, out_dir)
+    lines += [
         f"  sections: shortest {low}, median {mid}, longest {high} tokens",
         "  by book:",
     ]
@@ -75,9 +72,5 @@ def format_build(result: BuildResult, out_dir: str) -> str:
         f"{pts}/{ratio} → {token}" for (pts, ratio), token in result.catalog.items()
     )
     lines.append(f"  learned icon catalog: {catalog or 'none'}")
-    if result.missing:
-        lines.append(
-            f"  missing: {len(result.missing):,} sections in holdout.json are no longer "
-            "in the books (their assignments are kept)"
-        )
+    lines += missing_lines(result.missing, "sections", "books")
     return "\n".join(lines)

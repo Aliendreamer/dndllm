@@ -5,6 +5,7 @@ import yaml
 
 import dndllm.corpus.fetch as fetch
 from dndllm.cli import main
+from tests.cli_helpers import assert_clean_fail
 from tests.corpus_fixtures import FixtureFetcher, fixture_config_dict, make_fixture_repo
 
 
@@ -69,24 +70,16 @@ def test_status_json_is_one_object(setup, capsys):
     assert data["sources"]["fineweb_edu"]["drops"]
 
 
-def _assert_clean_fail(capsys, *words):
-    captured = capsys.readouterr()
-    text = captured.out + captured.err
-    assert "FAIL" in text and "Traceback" not in text
-    for word in words:
-        assert word in text
-
-
 def test_bad_config_fails_cleanly(tmp_path, capsys):
     bad = tmp_path / "corpus.yaml"
     bad.write_text("target_tokens: -1\n")
     assert main(["corpus", "build", "--config", str(bad)]) == 1
-    _assert_clean_fail(capsys, "sources is required")
+    assert_clean_fail(capsys, "sources is required")
 
 
 def test_missing_config_fails_cleanly(tmp_path, capsys):
     assert main(["corpus", "status", "--config", str(tmp_path / "nope.yaml")]) == 1
-    _assert_clean_fail(capsys, "nope.yaml")
+    assert_clean_fail(capsys, "nope.yaml")
 
 
 def test_network_failure_fails_cleanly(setup, monkeypatch, capsys):
@@ -99,7 +92,7 @@ def test_network_failure_fails_cleanly(setup, monkeypatch, capsys):
 
     monkeypatch.setattr(fetch, "HubFetcher", lambda raw_dir: Down())
     assert main(["corpus", "build", "--config", str(setup)]) == 1
-    _assert_clean_fail(capsys, "Hugging Face unreachable", "re-run")
+    assert_clean_fail(capsys, "Hugging Face unreachable", "re-run")
 
 
 def test_build_refusal_fails_cleanly(setup, capsys):
@@ -108,18 +101,18 @@ def test_build_refusal_fails_cleanly(setup, capsys):
     data["target_tokens"] = 5_000
     setup.write_text(yaml.safe_dump(data))
     assert main(["corpus", "build", "--config", str(setup)]) == 1
-    _assert_clean_fail(capsys, "never truncated")
+    assert_clean_fail(capsys, "never truncated")
 
 
 def test_corrupt_state_fails_cleanly(setup, tmp_path, capsys):
     main(["corpus", "build", "--config", str(setup)])
     (tmp_path / "out" / "gutenberg" / "state.json").write_text("{ half written")
     assert main(["corpus", "status", "--config", str(setup)]) == 1
-    _assert_clean_fail(capsys, "state.json")
+    assert_clean_fail(capsys, "state.json")
 
 
 def test_unexpected_config_shape_fails_cleanly(tmp_path, capsys):
     bad = tmp_path / "corpus.yaml"
     bad.write_text("- just\n- a list\n")
     assert main(["corpus", "status", "--config", str(bad)]) == 1
-    _assert_clean_fail(capsys, "mapping")
+    assert_clean_fail(capsys, "mapping")

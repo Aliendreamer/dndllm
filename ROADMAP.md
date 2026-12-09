@@ -47,8 +47,8 @@ change:
 2. ~~**5etools stat blocks**~~ done (change `5etools-stat-blocks`, archived 2026-12-09): 2,262
    monsters, 40 spells and 666 items the canonical entities do not cover, as documents with
    template fact pairs (`data/dnd_5etools/fields.jsonl`); 5etools tokens 6.8M → 7.9M.
-3. **Shared-code cleanup:** move the header, document id, document fields and report helpers
-   copied between Cosmere and 5etools into shared modules; share the CLI test helper.
+3. ~~**Shared-code cleanup**~~ done (change `shared-document-code`, archived 2026-12-10): the
+   header, document id, document fields, report lines and CLI test helper are shared.
 4. **Phase 3:** model and training loop.
 
 **To try before the full Q&A run: a strong local model as the Q&A judge.** The judge pass was

@@ -7,7 +7,8 @@ from collections import Counter, defaultdict
 from dndllm.documents import QUIZ, TRAIN, VAL
 from dndllm.fivetools.build import BuildResult
 from dndllm.fivetools.entries import ENTRY_COUNTS
-from dndllm.text import ESTIMATE_RULE, fmt_tokens
+from dndllm.report import missing_lines, summary_lines
+from dndllm.text import fmt_tokens
 
 _DROPS = ("empty", "duplicates", "cut for size", "untitled chapters")
 
@@ -23,13 +24,7 @@ def _breakdown(docs: list[dict], key: str) -> list[str]:
 
 def format_build(result: BuildResult, out_dir: str) -> str:
     docs = result.docs
-    total = sum(d["est_tokens"] for d in docs)
-    sets = Counter(d["holdout"] for d in docs)
-    lines = [
-        f"dndllm 5etools build → {out_dir} (token counts are estimates: {ESTIMATE_RULE})",
-        f"  documents {len(docs):,}, {fmt_tokens(total)} tokens: train {sets[TRAIN]:,}, "
-        f"quiz {sets[QUIZ]:,} (trained on, no Q&A), val {sets[VAL]:,} (held out)",
-    ]
+    lines = summary_lines("5etools", docs, out_dir)
     for title, key in (
         ("book kind", "book_kind"),
         ("setting", "setting"),
@@ -66,9 +61,5 @@ def format_build(result: BuildResult, out_dir: str) -> str:
     lines.append(f"  warnings (documents): {warned or 'none'}")
     lines.append(f"  skipped sources ({len(result.skipped)}):")
     lines += [f"    {sid:<12} {name[:40]:<40} {reason}" for sid, name, reason in result.skipped]
-    if result.missing:
-        lines.append(
-            f"  missing: {len(result.missing):,} sections in holdout.json are no longer "
-            "in the sources (their assignments are kept)"
-        )
+    lines += missing_lines(result.missing, "sections", "sources")
     return "\n".join(lines)

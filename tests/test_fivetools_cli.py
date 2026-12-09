@@ -8,6 +8,7 @@ import pytest
 import yaml
 
 from dndllm.cli import main
+from tests.cli_helpers import assert_clean_fail
 from tests.fivetools_fixtures import make_raw, make_tree
 
 
@@ -17,14 +18,6 @@ def config_file(tmp_path: Path) -> Path:
     path = tmp_path / "5etools.yaml"
     path.write_text(yaml.safe_dump(make_raw(tmp_path)))
     return path
-
-
-def _assert_clean_fail(capsys, *words) -> None:
-    captured = capsys.readouterr()
-    text = captured.out + captured.err
-    assert "FAIL" in text and "Traceback" not in text
-    for word in words:
-        assert word in text
 
 
 def test_help_lists_5etools_build(capsys) -> None:
@@ -47,7 +40,7 @@ def test_bad_config_fails_cleanly(tmp_path: Path, capsys) -> None:
     bad = tmp_path / "bad.yaml"
     bad.write_text("max_tokens: 0\n")
     assert main(["5etools", "build", "--config", str(bad)]) == 1
-    _assert_clean_fail(capsys)
+    assert_clean_fail(capsys)
 
 
 def test_unlisted_source_fails_cleanly(config_file: Path, capsys) -> None:
@@ -55,4 +48,4 @@ def test_unlisted_source_fails_cleanly(config_file: Path, capsys) -> None:
     raw["sources"] = [s for s in raw["sources"] if s["id"] != "CoS"]
     config_file.write_text(yaml.safe_dump(raw))
     assert main(["5etools", "build", "--config", str(config_file)]) == 1
-    _assert_clean_fail(capsys, "CoS")
+    assert_clean_fail(capsys, "CoS")

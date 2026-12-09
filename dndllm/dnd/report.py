@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-from collections import Counter, defaultdict
+from collections import defaultdict
 
 from dndllm.dnd.build import BuildResult
-from dndllm.documents import QUIZ, TRAIN, VAL
-from dndllm.text import ESTIMATE_RULE, fmt_tokens
+from dndllm.report import missing_lines, summary_lines
+from dndllm.text import fmt_tokens
 
 
 def _table(title: str, docs: list[dict], key) -> list[str]:
@@ -23,13 +23,7 @@ def _table(title: str, docs: list[dict], key) -> list[str]:
 
 def format_build(result: BuildResult, out_dir: str) -> str:
     docs = result.docs
-    total = sum(d["est_tokens"] for d in docs)
-    sets = Counter(d["holdout"] for d in docs)
-    lines = [
-        f"dndllm dnd build → {out_dir} (token counts are estimates: {ESTIMATE_RULE})",
-        f"  documents {len(docs):,}, {fmt_tokens(total)} tokens: train {sets[TRAIN]:,}, "
-        f"quiz {sets[QUIZ]:,} (trained on, no Q&A), val {sets[VAL]:,} (held out)",
-    ]
+    lines = summary_lines("dnd", docs, out_dir)
     lines += _table("book", docs, lambda d: f"{d['book_title']} ({d['source_edition']})")
     lines += _table(
         "edition (core books only; supplements and settings: both)", docs, lambda d: d["edition"]
@@ -40,9 +34,5 @@ def format_build(result: BuildResult, out_dir: str) -> str:
     lines.append(f"  dropped: {drops}")
     for file, reason in result.report.skipped.items():
         lines.append(f"  skipped: {file} ({reason})")
-    if result.missing:
-        lines.append(
-            f"  missing: {len(result.missing):,} entities in holdout.json are no longer "
-            "in the books (their assignments are kept)"
-        )
+    lines += missing_lines(result.missing, "entities", "books")
     return "\n".join(lines)

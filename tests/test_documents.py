@@ -1,3 +1,4 @@
+import hashlib
 import json
 
 import pyarrow.parquet as pq
@@ -7,11 +8,15 @@ from dndllm.documents import (
     DOCUMENTS,
     HOLDOUT,
     QUIZ,
+    SCHEMA,
     VAL,
     VALIDATION,
     BuildError,
     HoldoutSettings,
     assign,
+    header_line,
+    make_document,
+    unique_id,
     write_documents,
 )
 
@@ -99,3 +104,57 @@ def test_missing_ids_are_reported_and_keep_their_set(tmp_path):
     missing = write_documents(tmp_path, _docs()[1:], SETTINGS)
     assert missing == [gone]
     assert gone in json.loads((tmp_path / HOLDOUT).read_text())["assignments"]
+
+
+FIELDS = {
+    "id": "b1/One",
+    "source": "test",
+    "system": "Test",
+    "edition": "",
+    "source_edition": "2014",
+    "setting": "none",
+    "book_kind": "core",
+    "book": "b1",
+    "book_title": "Book One",
+    "type": "Section",
+    "name": "One",
+    "page": None,
+    "checks_failed": [],
+}
+
+
+def test_header_names_the_qualifier_only_when_given():
+    assert header_line("Test", "Book One", "One") == "Test · Book One · One"
+    assert header_line("Test", "Book One", "One", "2024") == "Test (2024) · Book One · One"
+
+
+@pytest.mark.parametrize("sep", ["-", " #"])
+def test_unique_id_numbers_repeats(sep):
+    used: set[str] = set()
+    ids = [unique_id("a", used, sep) for _ in range(3)]
+    assert ids == ["a", f"a{sep}2", f"a{sep}3"]
+    assert used == set(ids)
+
+
+def test_unique_id_skips_a_number_already_taken():
+    assert unique_id("a", {"a", "a-2"}, "-") == "a-3"
+
+
+def test_make_document_fills_every_field_but_the_holdout_set():
+    doc = make_document(header="Head", body="fiancé", **FIELDS)
+    assert doc["text"] == "Head\n\nfiancé"
+    assert doc["est_tokens"] == 3  # 12 characters / 4
+    assert doc["sha1"] == hashlib.sha1("Head\n\nfiancé".encode()).hexdigest()
+    assert {k: doc[k] for k in FIELDS} == FIELDS
+    assert set(doc) == set(SCHEMA.names) - {"holdout"}
+
+
+@pytest.mark.parametrize("field", sorted(FIELDS))
+def test_make_document_refuses_a_missing_field(field):
+    with pytest.raises(TypeError, match=rf": {field}$"):
+        make_document(header="h", body="b", **{k: v for k, v in FIELDS.items() if k != field})
+
+
+def test_make_document_refuses_an_unknown_field():
+    with pytest.raises(TypeError, match="pages"):
+        make_document(header="h", body="b", pages=3, **FIELDS)

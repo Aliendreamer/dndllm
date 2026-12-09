@@ -1,4 +1,4 @@
-"""Training documents shared by every system: the output schema, the hold-out sets, the files.
+"""Training documents shared by every system: building one, the hold-out sets, the files.
 
 Hold-out sets (validation and quiz) are stratified, seeded and append-only:
 - Per book, the set sizes are `round(n × fraction)` over the documents not assigned yet, split
@@ -24,6 +24,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 
 from dndllm.io import write_atomic, write_json
+from dndllm.text import est_tokens, text_sha1
 
 TRAIN, VAL, QUIZ = "train", "val", "quiz"
 DOCUMENTS, VALIDATION, HOLDOUT = "documents.parquet", "validation.parquet", "holdout.json"
@@ -55,6 +56,41 @@ by_type: Stratum = itemgetter("type")
 
 class BuildError(RuntimeError):
     """The documents cannot be built as configured; the message says why."""
+
+
+def header_line(system: str, title: str, name: str, qualifier: str = "") -> str:
+    """A document's first line; `qualifier` is the edition or setting, when it has one."""
+    if qualifier:
+        system = f"{system} ({qualifier})"
+    return f"{system} · {title} · {name}"
+
+
+def unique_id(base: str, used: set[str], sep: str) -> str:
+    """`base`, or `base` + `sep` + 2, 3, … when it is taken; adds the id to `used`."""
+    doc_id, n = base, 1
+    while doc_id in used:
+        n += 1
+        doc_id = f"{base}{sep}{n}"
+    used.add(doc_id)
+    return doc_id
+
+
+def make_document(header: str, body: str, **fields: object) -> dict:
+    """One `SCHEMA` row, all but `holdout`: that is set when the documents are written.
+
+    `fields` are the columns not computed from the text; a missing or unknown one is an error
+    here, because the parquet writer would silently store null or drop it.
+    """
+    text = f"{header}\n\n{body}"
+    doc = {
+        **fields,
+        "text": text,
+        "est_tokens": est_tokens(text),
+        "sha1": text_sha1(text).hex(),
+    }
+    if wrong := set(doc) ^ (set(SCHEMA.names) - {"holdout"}):
+        raise TypeError(f"document fields missing or unknown: {', '.join(sorted(wrong))}")
+    return doc
 
 
 @dataclass(frozen=True)
