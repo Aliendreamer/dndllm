@@ -1,0 +1,9 @@
+# The proving-run model (Phase 5): 124.3M parameters, Qwen3 layout.
+# Decisions: Serena memories decisions/tech-stack (#8) and decisions/phase-3-model.
+
+vocab_size: 32768    # must match data/tokenizer
+context: 2048        # tokens the model sees at once
+layers: 14
+width: 768           # numbers carried per token between layers
+heads: 12            # attention heads; 64 numbers each
+ff_width: 2048       # inner width of each feed-forward block

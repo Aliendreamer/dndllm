@@ -277,6 +277,45 @@ def _tokens(args: argparse.Namespace) -> int:
     return 0
 
 
+def _model(args: argparse.Namespace) -> int:
+    import tempfile
+
+    from dndllm.model.export import ExportError
+    from dndllm.model.ollama_check import (
+        OllamaError,
+        OllamaServer,
+        check_name_free,
+        prepare,
+        run_check,
+    )
+    from dndllm.tokenizer.train import TOKENIZER_FILE
+
+    tokenizer_dir = Path(args.tokenizer)
+    if not (tokenizer_dir / TOKENIZER_FILE).is_file():
+        return _fail(f"no tokenizer in {tokenizer_dir}", "run `dndllm tokenizer train` first")
+    print(f"dndllm model ollama-check → {args.url} (trains a tiny model first, under a minute)")
+    server = OllamaServer(args.url)
+    try:
+        check_name_free(server)  # before spending time on training
+        with tempfile.TemporaryDirectory() as folder:
+            gguf_file = Path(folder) / "model.gguf"
+            cases = prepare(tokenizer_dir, gguf_file)
+            problems = run_check(server, gguf_file, cases)
+    except ExportError as exc:
+        return _fail(str(exc), "nothing was sent to Ollama")
+    except OllamaError as exc:
+        return _fail(str(exc), "check that Ollama runs and that --url is its address")
+    for problem in problems:
+        print(f"  {problem}")
+    if problems:
+        return _fail(
+            f"replies or token ids differ for {len(problems)} of {len(cases)} prompts",
+            "the export or the model layout does not match what Ollama runs",
+        )
+    print(f"  PASS: same replies and token ids for all {len(cases)} prompts")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     from dndllm.corpus.sources import SOURCE_KINDS  # light: stdlib-only module
 
@@ -391,6 +430,15 @@ def build_parser() -> argparse.ArgumentParser:
     for action in (tokens_build, tokens_status):
         action.add_argument("--config", default="configs/tokenizer.yaml", help="tokenizer config")
         action.set_defaults(handler=_tokens)
+
+    model = sub.add_parser("model", help="check the model against Ollama")
+    model_sub = model.add_subparsers(dest="model_command", metavar="<action>", required=True)
+    check = model_sub.add_parser(
+        "ollama-check", help="prove that Ollama runs our exported model as we do"
+    )
+    check.add_argument("--url", required=True, help="Ollama's address, http://<host>:11434")
+    check.add_argument("--tokenizer", default="data/tokenizer", help="tokenizer folder")
+    check.set_defaults(handler=_model)
 
     return parser
 

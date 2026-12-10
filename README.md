@@ -173,6 +173,23 @@ uv run ruff check   # lint
 uv run pytest       # CPU tests; GPU tests run only when a GPU is visible
 ```
 
+### Check the model against Ollama
+
+`dndllm/model/` holds our own Qwen3-layout model; `configs/model/small.yaml` is the proving-run
+size (124.3M parameters, 2,048 tokens of context). This proves that Ollama runs an exported model
+exactly as our code does:
+
+```sh
+uv run dndllm model ollama-check --url http://<Ollama address>:11434   # about 30 seconds
+```
+
+- It trains a tiny model on public-domain text, imports it as `dndllm-test`, compares replies and
+  token ids for six prompts, and deletes it again. It refuses to run if that name is taken.
+- Run it again after changing the model, the export or the tokenizer, or after an Ollama upgrade.
+- The PCC Ollama has no host port; its container address changes when it is recreated:
+  `docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}'
+  personalcommandcenter-ollama-1`.
+
 ### Train the tokenizer and build the token files
 
 Our own byte-level BPE tokenizer (32,768 tokens) learns from about 1 GB of text: the general

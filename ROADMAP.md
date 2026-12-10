@@ -49,7 +49,9 @@ change:
    template fact pairs (`data/dnd_5etools/fields.jsonl`); 5etools tokens 6.8M → 7.9M.
 3. ~~**Shared-code cleanup**~~ done (change `shared-document-code`, archived 2026-12-10): the
    header, document id, document fields, report lines and CLI test helper are shared.
-4. **Phase 3:** model and training loop.
+4. **Phase 3:** model and training loop, as two changes. ~~The model~~ is done (change
+   `qwen3-model`, archived 2026-12-10): our Qwen3-layout model, with proof that Ollama runs it.
+   **Next: the training loop** (data mixing, training, checkpoints, exact resume).
 
 **To try before the full Q&A run: a strong local model as the Q&A judge.** The judge pass was
 turned down on 2026-12-06 (`mem:decisions/phase-1-data`, decision 6) because the generator would
