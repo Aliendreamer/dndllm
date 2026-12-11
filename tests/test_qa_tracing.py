@@ -105,4 +105,4 @@ def test_the_config_wins_over_the_environment(tmp_path, monkeypatch):
     assert os.environ["MLFLOW_EXPERIMENT_ID"] == "1"
     assert os.environ["MLFLOW_DISABLE_TELEMETRY"] == "true"  # no usage reports to mlflow.org
     assert tracing._mlflow is not None
-    assert experiments == ["1"]  # mlflow-tracing can't read the experiment from the environment
+    assert experiments == ["1"]

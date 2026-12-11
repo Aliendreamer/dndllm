@@ -229,7 +229,12 @@ uv run dndllm train --config configs/train/pretrain.yaml   # start, or continue 
   15 minutes, keeping the newest two checkpoints plus the milestones (1.5 GB each).
 - It refuses to continue if the config, model, tokenizer or token files changed.
 - `runs/pretrain/metrics.jsonl` holds every step's numbers and the held-out scores: general
-  English, D&D, 5etools and Cosmere separately.
+  English, D&D, 5etools and Cosmere separately, plus what the model writes when it continues the
+  config's prompts.
+- The same numbers and text show up in MLflow within seconds: open <http://mlflow.pcc.localhost>,
+  switch to **Model training** at the top left, then open the `dndllm` experiment. The text
+  is under a run's **Artifacts**. Training goes on when MLflow is down, and sends the rest later;
+  if the run ended meanwhile, run the same command again.
 - The whole run takes about 27 hours on the RTX 5070 Laptop. If the GPU runs out of memory, close
   other GPU programs (Ollama keeps its model loaded).
 
@@ -252,9 +257,9 @@ Lyra-size run (~350M).
 
 ## Observation
 
-Part of the project is building our own tools to see what's happening:
+Part of the project is being able to see what's happening:
 
-- a live training dashboard;
+- live training charts (MLflow);
 - per-run metric logs;
 - sample generations at each checkpoint;
 - separate scores on general text and on each game system;

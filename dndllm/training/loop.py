@@ -16,6 +16,7 @@ from pathlib import Path
 import numpy as np
 import torch
 import torch.nn.functional as F
+from tokenizers import Tokenizer
 
 from dndllm.model.qwen3 import Qwen3
 from dndllm.tokenizer.train import TOKENIZER_FILE, fingerprint, load_tokenizer
@@ -23,6 +24,8 @@ from dndllm.training.checkpoints import check_identity, latest, load, save
 from dndllm.training.config import TrainConfig, TrainingError
 from dndllm.training.data import open_mix, token_files, val_windows
 from dndllm.training.metrics import MetricLog
+from dndllm.training.samples import continue_text
+from dndllm.training.tracking import catch_up, followed
 
 FINAL_LR = 0.1  # share of the peak learning rate left at the end
 WEIGHT_DECAY = 0.1
@@ -168,6 +171,14 @@ class Trainer:
                 total += self._loss(x, y).item() * len(x)
         return total / len(windows)
 
+    def continued(self, tok: Tokenizer, prompt: str) -> str:
+        """The prompt's continuation, as the model would write it now."""
+        cfg = self.cfg
+        with self._autocast():
+            return continue_text(
+                self.model, tok, prompt, cfg.sample_tokens, cfg.model.context, self.device
+            )
+
     def gpu_gb(self) -> float:
         return round(torch.cuda.max_memory_reserved() / 1024**3, 2) if self.on_gpu else 0.0
 
@@ -179,8 +190,10 @@ def _time_left(seconds: float) -> str:
 class _Run:
     """One session of a training run, from its last checkpoint on."""
 
-    def __init__(self, cfg: TrainConfig, trainer: Trainer, say: Callable[[str], None]) -> None:
-        self.cfg, self.trainer, self.say = cfg, trainer, say
+    def __init__(
+        self, cfg: TrainConfig, trainer: Trainer, tok: Tokenizer, say: Callable[[str], None]
+    ) -> None:
+        self.cfg, self.trainer, self.tok, self.say = cfg, trainer, tok, say
         self.mix, self.val = open_mix(cfg), val_windows(cfg)
         self.identity = identity(cfg)
         self.step = self.saved_step = 0
@@ -211,6 +224,12 @@ class _Run:
         log.write("val", self.step, losses={"english": english, **losses})
         game = " | ".join(f"{source} {losses[source]:.3f}" for source in self.cfg.game)
         self.say(f"  held-out text: English {english:.3f} | {game}")
+        if self.cfg.sample_prompts:
+            samples = [
+                {"prompt": prompt, "text": self.trainer.continued(self.tok, prompt)}
+                for prompt in self.cfg.sample_prompts
+            ]
+            log.write("sample", self.step, samples=samples)
 
     def train_step(self, log: MetricLog) -> None:
         cfg, started = self.cfg, time.perf_counter()
@@ -229,6 +248,8 @@ class _Run:
         seconds = time.perf_counter() - started
         self.times.append(seconds)
         speed = round(cfg.step_tokens / seconds)
+        recent = self.times[1:][-50:] or self.times  # the first step includes compiling
+        left = (cfg.total_steps - self.step) * sum(recent) / len(recent)
         log.write(
             "train",
             self.step,
@@ -238,11 +259,9 @@ class _Run:
             grad_norm=norm,
             tokens_per_s=speed,
             gpu_gb=self.trainer.gpu_gb(),
-            time=round(time.time(), 1),
+            hours_left=round(left / 3600, 3),
         )
         if self.step % SAY_EVERY == 0 or len(self.times) == 1:
-            recent = self.times[1:][-50:] or self.times  # the first step includes compiling
-            left = (cfg.total_steps - self.step) * sum(recent) / len(recent)
             self.say(
                 f"step {self.step:,} / {cfg.total_steps:,} | loss {loss:.3f} | "
                 f"{speed:,} tokens/s | {self.trainer.gpu_gb()} GB GPU | {_time_left(left)}"
@@ -275,7 +294,8 @@ def train(
     the run is finished."""
     if not (cfg.tokenizer_dir / TOKENIZER_FILE).is_file():
         raise TrainingError(f"no tokenizer in {cfg.tokenizer_dir}")
-    vocab = load_tokenizer(cfg.tokenizer_dir).get_vocab_size()
+    tok = load_tokenizer(cfg.tokenizer_dir)
+    vocab = tok.get_vocab_size()
     if vocab != cfg.model.vocab_size:
         raise TrainingError(
             f"the model has {cfg.model.vocab_size:,} words, the tokenizer {vocab:,}"
@@ -283,16 +303,19 @@ def train(
     with _only_one(cfg.run_dir), _stop_on_signal() as stop:
         path = latest(cfg.run_dir)
         saved = load(path) if path else None
-        run = _Run(cfg, Trainer(cfg, device, use_compile), say)
+        run = _Run(cfg, Trainer(cfg, device, use_compile), tok, say)
         if saved:
             check_identity(saved["identity"], run.identity)
             run.restore(saved)
             if run.step >= cfg.total_steps:
                 say(f"{cfg.run_dir} is already finished ({run.step:,} steps)")
+                catch_up(cfg, say)
                 return {"step": run.step, "finished": True}
             say(f"continuing from step {run.step:,}")
         del saved  # 1.5 GB
         with closing(MetricLog(cfg.run_dir / "metrics.jsonl", run.step or None)) as log:
             log.write("start", run.step, device=device, torch=torch.__version__)
-            run.go(log, min(cfg.total_steps, stop_at or cfg.total_steps), stop)
+            with followed(cfg, run.step == 0, say) as ends_as:
+                run.go(log, min(cfg.total_steps, stop_at or cfg.total_steps), stop)
+                ends_as("FINISHED" if run.step >= cfg.total_steps else "KILLED")
     return {"step": run.step, "finished": run.step >= cfg.total_steps}

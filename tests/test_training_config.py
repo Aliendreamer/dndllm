@@ -48,6 +48,11 @@ def test_steps_follow_from_the_tokens(tmp_path):
         ("milestone_steps", 0),
         ("eval_steps", 0),
         ("eval_windows", 0),
+        ("sample_prompts", "Once upon a time"),
+        ("sample_prompts", [""]),
+        ("sample_tokens", 0),
+        ("mlflow_tracking_uri", "http://localhost"),  # without an experiment
+        ("mlflow_experiment", "pretraining"),  # without a server
         ("learning_rate", 0.1),  # unknown
     ],
 )

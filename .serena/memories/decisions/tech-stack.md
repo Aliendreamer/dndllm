@@ -38,11 +38,14 @@ Decided one by one with the user on 2026-12-05. Convention: every decision recor
   - **C. Self-hosted Aim or MLflow** — local. Aim: + built for training curves, fast, per-step text samples, light. − smaller/slower-moving project. MLflow: + industry standard, actively maintained, params/metrics/artifacts + model registry, server-based. − clunkier curve comparison, text samples as files, heavier (server + DB).
   - D. Existing Grafana/Prometheus (PCC) — + already running. − built for service metrics, weak at run comparison.
   - E. Fully own TUI + HTML reports — + all ours. − most work.
-- Chosen: **C → MLflow**. Why: user already runs Postgres on the PersonalCommandCenter stack; MLflow is the standard and fits that infra. Placement: **MLflow service added to PersonalCommandCenter's docker-compose.yml** (PCC Postgres `mlflow` DB, Traefik `mlflow.pcc.localhost`); change lives in the PCC repo. Artifacts stay local. PCC's gpu-exporter + Grafana can complement for GPU metrics.
+- Chosen: **C → MLflow**. Why: user already runs Postgres on the PersonalCommandCenter stack; MLflow is the standard and fits that infra. Placement: **MLflow service added to PersonalCommandCenter's docker-compose.yml** (PCC Postgres `mlflow` DB, Traefik `mlflow.pcc.localhost`); change lives in the PCC repo. Artifacts stay local. Reached only through Traefik, by the user's choice on 2026-12-11 (the alternative was a port for this machine only, which is more private as MLflow has no login). PCC's gpu-exporter + Grafana can complement for GPU metrics.
 
-## 4. Live training dashboard — Textual
+## 4. Live training view — MLflow directly (revised 2026-12-11; was Textual)
 - Options: **A. Textual** (real TUI: panels, live charts, keys to pause/checkpoint/sample; − more to learn) | B. rich Live (simple, display only) | C. Web dashboard FastAPI + charts (pretty, phone-viewable; − whole web app) | D. none, just MLflow (− not live enough).
-- Chosen: **A**. Why: MLflow is for looking back; we want a Lyra-style live view with controls.
+- First chosen: A (a Lyra-style live view with controls).
+- **Revised 2026-12-11: D, MLflow directly.** Why: the user does not want a custom dashboard, and it is less work. "Not live enough" turned out fine: numbers arrive within about 10 seconds.
+- How the numbers get there. Options: **A. a background thread copies the run log** (+ training never waits, missed numbers are sent later; − seconds of lag) | B. send from the training loop (+ simplest; − loses numbers while MLflow is down, can stall a step) | C. a separate command (− easy to forget). Chosen: **A**; the log `metrics.jsonl` stays the source of truth.
+- Client package: `mlflow-skinny` (tracking + tracing), not `mlflow-tracing` (tracing only); they share a folder, so never both.
 
 ## 5. Training data storage — memmap shards, prepared with HF `datasets`
 - Options:

@@ -11,7 +11,7 @@ cosmere_config: configs/cosmere.yaml
 fivetools_config: configs/5etools.yaml  # model pairs only: 5etools has no entity fields
 out_dir: data/qa                      # git-ignored
 
-ollama_url: http://172.18.0.10:11434  # container IP: the PCC Traefik route gives Bad Gateway; changes if the container is recreated
+ollama_url: http://172.18.0.11:11434  # container IP: the PCC Traefik route gives Bad Gateway; changes if the container is recreated
 model: ministral-3-text:8b
 keep_alive: 10m                       # Ollama unloads the model this long after the last request
 seed: 1234
@@ -24,4 +24,4 @@ pilot_sample: 50       # documents in `dndllm qa pilot`
 # One MLflow trace per document the model is asked about. Traces hold book text: use only the local
 # MLflow. Remove both lines to turn tracing off.
 mlflow_tracking_uri: http://mlflow.pcc.localhost
-mlflow_experiment_id: "1"
+mlflow_experiment_id: "4"   # dndllm

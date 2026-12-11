@@ -33,7 +33,7 @@ def test_repo_config_loads():
     assert cfg.fivetools_config == Path("configs/5etools.yaml")
     assert cfg.out_dir == Path("data/qa")
     assert cfg.mlflow_tracking_uri == "http://mlflow.pcc.localhost"
-    assert cfg.mlflow_experiment_id == "1"
+    assert cfg.mlflow_experiment_id == "4"
 
 
 def test_tracing_is_off_unless_configured():

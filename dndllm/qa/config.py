@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from dndllm.config_util import ConfigError, check_keys, load_yaml, seed, text_field, whole
+from dndllm.mlflow_util import mlflow_settings
 
 INPUTS = ("dnd", "cosmere", "dnd_5etools")  # each input's document `source`, in load order
 
@@ -46,22 +47,6 @@ class QAConfig:
     mlflow_experiment_id: str | None = None
 
 
-def _mlflow_settings(raw: dict) -> tuple[str | None, str | None]:
-    """The server and the experiment to trace to: both, or neither."""
-    keys = ("mlflow_tracking_uri", "mlflow_experiment_id")
-    given = sum(k in raw for k in keys)
-    if not given:
-        return None, None
-    if given == 1:
-        raise ConfigError(f"set both {keys[0]} and {keys[1]}, or neither")
-    uri, experiment = (text_field(raw, k, "config") for k in keys)
-    if not uri.startswith(("http://", "https://")):
-        raise ConfigError(
-            f"config.mlflow_tracking_uri must start with http:// or https://, got {uri!r}"
-        )
-    return uri, experiment
-
-
 def parse_config(raw: Any) -> QAConfig:
     if not isinstance(raw, dict):
         raise ConfigError("config: expected a mapping at the top level")
@@ -72,7 +57,7 @@ def parse_config(raw: Any) -> QAConfig:
     low, high = whole(raw, "min_pairs", 1), whole(raw, "max_pairs", 1)
     if high < low:
         raise ConfigError(f"max_pairs ({high}) must not be below min_pairs ({low})")
-    mlflow_uri, mlflow_experiment = _mlflow_settings(raw)
+    mlflow_uri, mlflow_experiment = mlflow_settings(raw, "mlflow_experiment_id")
     return QAConfig(
         dnd_config=Path(text_field(raw, "dnd_config", "config")),
         cosmere_config=Path(text_field(raw, "cosmere_config", "config")),

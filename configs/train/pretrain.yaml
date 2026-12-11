@@ -30,3 +30,16 @@ checkpoint_minutes: 15            # the newest two checkpoints are kept
 milestone_steps: 5000             # checkpoints at these steps are kept for good (1.5 GB each)
 eval_steps: 500
 eval_windows: 64                  # held-out windows scored per source
+
+# At every validation the model continues these, so you can watch its writing improve.
+sample_prompts:
+  - Once upon a time, there was
+  - The old dragon opened one eye and
+  - The fireball spell
+  - Kaladin raised his spear and
+sample_tokens: 60                 # how much to write after each
+
+# Charts and the text above, for watching in the browser. They may hold book text: use only the
+# local MLflow. Remove both lines to send nothing.
+mlflow_tracking_uri: http://mlflow.pcc.localhost
+mlflow_experiment: dndllm

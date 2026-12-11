@@ -307,6 +307,7 @@ def test_log_lines_hold_every_number(path):
         "grad_norm",
         "tokens_per_s",
         "gpu_gb",
+        "hours_left",
         "time",
     }
     assert row["tokens"] == 64

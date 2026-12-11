@@ -53,7 +53,9 @@ change:
    Ollama runs it, and the training loop (change `training-loop`, archived 2026-12-11). A stopped
    and continued run ends exactly like an uninterrupted one; the proving run would take about
    27 hours.
-5. **Next: Phase 4**, the observation tools.
+5. ~~**Phase 4**~~ done (change `training-mlflow`, archived 2026-12-11): training sends its numbers
+   and sample text to MLflow, in the `dndllm` experiment.
+6. **Next: Phase 5**, the proving run (about 27 hours of GPU, only with the user's go-ahead).
 
 **To try before the full Q&A run: a strong local model as the Q&A judge.** The judge pass was
 turned down on 2026-12-06 (`mem:decisions/phase-1-data`, decision 6) because the generator would
@@ -129,9 +131,9 @@ numbers check out by hand.
 
 ### Phase 4: Observation tools
 
-Build the tools to see what's happening.
+See what's happening, with MLflow instead of a dashboard of our own (decided 2026-12-11).
 
-- A live training view: loss, learning rate, speed, VRAM, time left.
+- A live training view in MLflow: loss, learning rate, speed, VRAM, time left.
 - Metric logs saved per run, as the single source of truth.
 - Sample generations at each checkpoint, to watch it learn.
 - Separate validation scores on general text and on D&D text.

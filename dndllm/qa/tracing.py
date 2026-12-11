@@ -12,14 +12,8 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from typing import Any
 
+from dndllm.mlflow_util import use_server
 from dndllm.qa.config import QAConfig
-
-# MLflow's own defaults retry for minutes; a run must not wait that long for a dead server.
-_GIVE_UP_SOON = {
-    "MLFLOW_HTTP_REQUEST_MAX_RETRIES": "1",
-    "MLFLOW_HTTP_REQUEST_TIMEOUT": "10",
-    "MLFLOW_ASYNC_TRACE_LOGGING_RETRY_TIMEOUT": "10",
-}
 
 _mlflow: Any = None  # the mlflow module when tracing is on
 
@@ -35,21 +29,16 @@ class _NoSpan:
 
 
 def set_up(cfg: QAConfig) -> None:
-    """Turn tracing on or off as the config says. Its address replaces one from the environment:
-    book text must not go to any other server."""
+    """Turn tracing on or off as the config says."""
     global _mlflow
     _mlflow = None
     if cfg.mlflow_tracking_uri is None or cfg.mlflow_experiment_id is None:
         return
-    os.environ["MLFLOW_TRACKING_URI"] = cfg.mlflow_tracking_uri
+    use_server(cfg.mlflow_tracking_uri)
     os.environ["MLFLOW_EXPERIMENT_ID"] = cfg.mlflow_experiment_id
-    os.environ["MLFLOW_DISABLE_TELEMETRY"] = "true"  # read at import: no usage reports go out
-    for name, value in _GIVE_UP_SOON.items():
-        os.environ.setdefault(name, value)
     import mlflow
     from mlflow.entities.trace_location import MlflowExperimentLocation
 
-    # mlflow-tracing lacks the client that MLFLOW_EXPERIMENT_ID is read with (a NameError in 3.18.1)
     mlflow.tracing.set_destination(MlflowExperimentLocation(cfg.mlflow_experiment_id))
     _mlflow = mlflow
 

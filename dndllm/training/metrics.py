@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import time
 from pathlib import Path
 
 from dndllm.io import write_atomic
@@ -28,7 +29,8 @@ class MetricLog:
         self._file = path.open("a")
 
     def write(self, kind: str, step: int, **values: object) -> None:
-        self._file.write(json.dumps({"kind": kind, "step": step, **values}) + "\n")
+        row = {"kind": kind, "step": step, **values, "time": round(time.time(), 1)}
+        self._file.write(json.dumps(row) + "\n")
         self._file.flush()
 
     def close(self) -> None:
