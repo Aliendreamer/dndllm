@@ -212,11 +212,14 @@ def open_tokens(tokens_dir: Path, source: str, split: str, tokenizer_dir: Path) 
     if index is None:
         raise TokensError(f"{source}: no token files yet; run `dndllm tokens build`")
     _check_fingerprint(index, source, fingerprint(tokenizer_dir / TOKENIZER_FILE))
-    return [
-        np.memmap(tokens_dir / source / f"{rec['name']}.bin", dtype=DTYPE, mode="r")
-        for rec in index["files"]
-        if rec["split"] == split and rec["tokens"]
-    ]
+    files = []
+    for rec in index["files"]:
+        if rec["split"] == split and rec["tokens"]:
+            path = tokens_dir / source / f"{rec['name']}.bin"
+            if not _bin_intact(path, rec):
+                raise TokensError(f"{path} is missing or cut short; run `dndllm tokens build`")
+            files.append(np.memmap(path, dtype=DTYPE, mode="r"))
+    return files
 
 
 def _size(path: Path) -> int:

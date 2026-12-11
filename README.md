@@ -216,6 +216,20 @@ uv run dndllm tokens status      # exact documents and tokens per source and spl
 - Token files remember the tokenizer that made them. After retraining the tokenizer
   (`tokenizer train --force`), rebuild them with `tokens build --retokenize`.
 
+### Train the model
+
+```sh
+uv run dndllm train --config configs/train/pretrain.yaml   # start, or continue a stopped run
+```
+
+- Ctrl-C saves and stops; the same command continues exactly where it stopped. It also saves every
+  15 minutes, keeping the newest two checkpoints plus the milestones (1.5 GB each).
+- It refuses to continue if the config, model, tokenizer or token files changed.
+- `runs/pretrain/metrics.jsonl` holds every step's numbers and the held-out scores: general
+  English, D&D, 5etools and Cosmere separately.
+- The whole run takes about 27 hours on the RTX 5070 Laptop. If the GPU runs out of memory, close
+  other GPU programs (Ollama keeps its model loaded).
+
 ## The idea
 
 A model starts out knowing nothing, not even English. A few game books

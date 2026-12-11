@@ -24,3 +24,19 @@ Cosmere 4.5% / 0.3%, FineWeb-Edu 27.7% / 9.2% (first shard).
 - Why Qwen3 (the user asked again): Ollama only runs layouts it knows; we use the blueprint, not
   its weights.
 - Not tested yet: the full model on the GPU.
+
+## 2. Game text in stage 1 (general pretraining) — decided 2026-12-10: B (2%)
+Train tokens: general 2.61B, game text 13.7M (0.5%).
+- A. None. + simplest, one job per stage. − game names first met in stage 2.
+- **B. 2%** ← chosen: each game text is read about 4 times in stage 1. + game words learned from
+  the start, game scores watchable throughout. − uses some of the safe repeats.
+- C. 10% (about 18 readings). + strongest game flavor early. − high memorization risk.
+- Why B: about four readings is where published research finds repeats still nearly as useful as
+  new text. One number in the config.
+
+## Training loop outcome (2026-12-11)
+- `dndllm train --config configs/train/pretrain.yaml`. Stopped-and-continued equals uninterrupted
+  exactly on the GPU (losses and weights). About 25,500 tokens/s, so about 27 h for 2.5B tokens.
+- PyTorch deterministic mode is on: Flash Attention's default backward pass is not repeatable. It
+  seems to cost about 10% speed; kept because a resume can then be checked exactly.
+- Batch 2 × 16 (about 5 GB): batch 4 is ~5% faster but needs 6.2 GB, and other programs use up to 3.

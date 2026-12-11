@@ -1,0 +1,32 @@
+# Stage 1: general pretraining of the proving-run model.
+#   uv run dndllm train --config configs/train/pretrain.yaml
+
+model: configs/model/small.yaml
+run_dir: runs/pretrain            # checkpoints and metrics.jsonl (git-ignored)
+tokens_dir: data/tokens
+tokenizer_dir: data/tokenizer
+
+seed: 1234
+total_tokens: 2_500_000_000       # how much text to read, repeats included
+
+# One step reads batch_size × accumulate windows of the model's context length.
+batch_size: 2                     # windows on the GPU at once: about 5 GB, 25k tokens/s
+accumulate: 16                    # batches per step
+
+lr: 0.0006                        # peak learning rate; falls to a tenth by the end
+warmup_steps: 1000
+
+# The text mix. The general sources share what the game text leaves; the game sources share
+# theirs by size, so every game text is read equally often.
+general:
+  fineweb_edu: 0.7
+  cosmopedia: 0.2
+  gutenberg: 0.1
+game: [dnd, dnd_5etools, cosmere]
+game_share: 0.02                  # each game text is read about 4 times
+
+# These may be changed between a stop and a continue.
+checkpoint_minutes: 15            # the newest two checkpoints are kept
+milestone_steps: 5000             # checkpoints at these steps are kept for good (1.5 GB each)
+eval_steps: 500
+eval_windows: 64                  # held-out windows scored per source

@@ -316,6 +316,37 @@ def _model(args: argparse.Namespace) -> int:
     return 0
 
 
+def _train(args: argparse.Namespace) -> int:
+    import torch
+
+    from dndllm.config_util import ConfigError
+    from dndllm.tokens.build import TokensError
+    from dndllm.training.config import TrainingError, load_config
+    from dndllm.training.loop import train
+
+    cfg = _load_config(load_config, args.config)
+    if isinstance(cfg, int):
+        return cfg
+    if args.device == "cuda" and not torch.cuda.is_available():
+        print(f"FAIL  {NO_GPU_HINT}")
+        return 1
+    print(f"dndllm train → {cfg.run_dir} ({cfg.total_steps:,} steps; Ctrl-C saves and stops)")
+    use_compile = args.device == "cuda" if args.compile is None else args.compile
+    try:
+        result = train(cfg, args.device, use_compile, args.stop_at)
+    except torch.OutOfMemoryError:
+        return _fail("the GPU ran out of memory", f"lower batch_size in {args.config}")
+    except (TrainingError, TokensError, ConfigError, OSError) as exc:
+        return _fail(str(exc), "checkpoints already saved are kept")
+    except KeyboardInterrupt:
+        return _fail("stopped without saving", "run the same command to continue")
+    if result["finished"]:
+        print("finished")
+    else:
+        print(f"stopped at step {result['step']:,}; run the same command to continue")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     from dndllm.corpus.sources import SOURCE_KINDS  # light: stdlib-only module
 
@@ -439,6 +470,20 @@ def build_parser() -> argparse.ArgumentParser:
     check.add_argument("--url", required=True, help="Ollama's address, http://<host>:11434")
     check.add_argument("--tokenizer", default="data/tokenizer", help="tokenizer folder")
     check.set_defaults(handler=_model)
+
+    train = sub.add_parser("train", help="train the model, or continue a stopped run")
+    train.add_argument("--config", required=True, help="training config (configs/train/*.yaml)")
+    train.add_argument("--device", choices=["cuda", "cpu"], default="cuda")
+    train.add_argument(
+        "--compile",
+        action=argparse.BooleanOptionalAction,
+        default=None,
+        help="use torch.compile (default: on for cuda)",
+    )
+    train.add_argument(
+        "--stop-at", type=_positive_int, default=None, help="save and stop after this step"
+    )
+    train.set_defaults(handler=_train)
 
     return parser
 
