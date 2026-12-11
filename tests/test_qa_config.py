@@ -32,6 +32,12 @@ def test_repo_config_loads():
     assert cfg.dnd_config == Path("configs/dnd.yaml")
     assert cfg.fivetools_config == Path("configs/5etools.yaml")
     assert cfg.out_dir == Path("data/qa")
+    assert cfg.mlflow_tracking_uri == "http://mlflow.pcc.localhost"
+    assert cfg.mlflow_experiment_id == "1"
+
+
+def test_tracing_is_off_unless_configured():
+    assert parse_config(_raw()).mlflow_tracking_uri is None
 
 
 def test_url_trailing_slash_is_dropped():
@@ -50,6 +56,9 @@ def test_url_trailing_slash_is_dropped():
         ({"min_pairs": 3, "max_pairs": 2}, "max_pairs"),
         ({"pilot_sample": -1}, "pilot_sample"),
         ({"seed": "x"}, "seed"),
+        ({"mlflow_tracking_uri": "http://localhost:5000"}, "mlflow_experiment_id"),
+        ({"mlflow_experiment_id": "1"}, "mlflow_tracking_uri"),
+        ({"mlflow_tracking_uri": "./folder", "mlflow_experiment_id": "1"}, "mlflow_tracking_uri"),
     ],
 )
 def test_invalid_settings_name_the_field(changes, field):

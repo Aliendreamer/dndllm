@@ -61,6 +61,7 @@ def test_chat_request_and_reply(stub):
         seconds=reply.seconds,
         gen_seconds=2.0,
         complete=True,
+        input_tokens=300,
     )
     (request,) = _Stub.received
     assert request["path"] == "/api/chat"
@@ -116,3 +117,21 @@ def test_a_missing_model_is_not_retried(stub):
 def test_a_reply_cut_at_the_length_limit_is_marked_incomplete(stub):
     _Stub.done_reason = "length"
     assert not OllamaClient(stub, "m", keep_alive="1m", seed=1).ask("s", "u").complete
+
+
+def test_a_chat_request_is_traced_with_its_tokens(stub, monkeypatch):
+    from dndllm.qa import tracing
+    from tests.test_qa_tracing import FakeMlflow
+
+    mlflow = FakeMlflow()
+    monkeypatch.setattr(tracing, "_mlflow", mlflow)
+    OllamaClient(stub, "fake-model", keep_alive="1m", seed=7).ask("system prompt", "document text")
+    (span,) = mlflow.spans
+    assert span.name == "ollama_chat"
+    assert [m["content"] for m in span.inputs["messages"]] == ["system prompt", "document text"]
+    assert span.outputs["message"]["content"] == '{"pairs": []}'
+    assert span.attributes["mlflow.chat.tokenUsage"] == {
+        "input_tokens": 300,
+        "output_tokens": 120,
+        "total_tokens": 420,
+    }

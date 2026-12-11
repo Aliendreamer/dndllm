@@ -17,6 +17,7 @@ import pyarrow.parquet as pq
 
 from dndllm.documents import QUIZ
 from dndllm.io import write_atomic
+from dndllm.qa import tracing
 from dndllm.qa.cache import ReplyCache, reply_key
 from dndllm.qa.check import (
     DUPLICATE_QUESTION,
@@ -85,12 +86,16 @@ class QAResult:
     speed: Speed = field(default_factory=Speed)
 
 
+def _cache_key(doc: dict, prompt: Prompt, cfg: QAConfig) -> str:
+    options = request_options(cfg.seed)
+    return reply_key(prompt.version, cfg.model, options, prompt.count, doc["text"])
+
+
 def model_reply(
     doc: dict, prompt: Prompt, cfg: QAConfig, client: QAClient, cache: ReplyCache
 ) -> tuple[dict, bool]:
     """(the stored reply for this document and prompt, whether the model was asked for it now)."""
-    options = request_options(cfg.seed)
-    key = reply_key(prompt.version, cfg.model, options, prompt.count, doc["text"])
+    key = _cache_key(doc, prompt, cfg)
     entry = cache.get(key)
     if entry is not None:
         return entry, False
@@ -126,19 +131,50 @@ def document_pairs(
     client: QAClient,
     cache: ReplyCache,
 ) -> DocumentPairs:
-    """Template and model pairs for one document, checked, deduplicated and tagged."""
+    """Template and model pairs for one document, checked, deduplicated and tagged. It is traced
+    when the model has to be asked; a stored reply makes no trace."""
+    count = pair_count(
+        doc["est_tokens"], per=cfg.tokens_per_pair, low=cfg.min_pairs, high=cfg.max_pairs
+    )
+    prompt = prompt_for(doc, count)
+    trace = cache.get(_cache_key(doc, prompt, cfg)) is None
+    inputs = {"doc_id": doc["id"], "pairs_asked": count, "document": doc["text"]}
+    with tracing.span("document_pairs", "CHAIN", inputs, when=trace) as root:
+        if trace:
+            tracing.update_trace(
+                request_preview=f"{doc['id']}: {count} pairs asked",
+                metadata=_trace_metadata(doc, prompt, cfg),
+            )
+        entry, asked = model_reply(doc, prompt, cfg, client, cache)
+        with tracing.span("check_reply", "PARSER", {"reply": entry["reply"]}, when=trace) as check:
+            kept, rejected = check_reply(doc["text"], entry["reply"], prompt.title)
+            dropped = [{"reason": reason, "pair": pair} for reason, pair in rejected]
+            check.set_outputs({"kept": kept, "dropped": dropped})
+        records, drops = _tagged_pairs(doc, fields, cfg, kept, rejected)
+        root.set_outputs({"pairs": records, "drops": dict(drops)})
+        if trace:
+            summary = "".join(f", {n} dropped ({reason})" for reason, n in drops.items())
+            tracing.update_trace(response_preview=f"{len(records)} pairs kept{summary}")
+    return DocumentPairs(records, rejected, drops, entry, asked)
+
+
+def _trace_metadata(doc: dict, prompt: Prompt, cfg: QAConfig) -> dict[str, str]:
+    """What the document's trace can be filtered by."""
+    tags = {k: doc[k] for k in ("source", "system", "edition", "book", "book_kind", "holdout")}
+    tags |= {"doc_id": doc["id"], "model": cfg.model, "prompt_version": prompt.version}
+    return {k: str(v) for k, v in tags.items()}
+
+
+def _tagged_pairs(
+    doc: dict, fields: dict | None, cfg: QAConfig, kept: list[dict], rejected: Rejected
+) -> tuple[list[dict], Counter]:
+    """(template pairs and kept model pairs, deduplicated and tagged; every drop by reason)."""
     drops: Counter = Counter()
     raw: list[dict] = []
     if fields:
         made, template_drops = template_pairs(doc, fields, cfg.seed)
         raw += made
         drops.update(template_drops)
-    count = pair_count(
-        doc["est_tokens"], per=cfg.tokens_per_pair, low=cfg.min_pairs, high=cfg.max_pairs
-    )
-    prompt = prompt_for(doc, count)
-    entry, asked = model_reply(doc, prompt, cfg, client, cache)
-    kept, rejected = check_reply(doc["text"], entry["reply"], prompt.title)
     drops.update(drop_counts(rejected))
     for pair in kept:
         raw.append(
@@ -172,7 +208,7 @@ def document_pairs(
                 "doc_type": doc["type"],
             }
         )
-    return DocumentPairs(records, rejected, drops, entry, asked)
+    return records, drops
 
 
 def write_pairs(out_dir, pairs: list[dict]) -> None:

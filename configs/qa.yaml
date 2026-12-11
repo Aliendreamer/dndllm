@@ -4,7 +4,7 @@
 # Reads the documents of the three builds (run `dndllm dnd build`, `dndllm cosmere build` and
 # `dndllm 5etools build` first). Adventure documents get the adventure prompt (prompt.py).
 # Validation documents get no pairs; quiz documents get test-only pairs in quiz.parquet.
-# Book text goes only to the local Ollama below, never to a cloud API.
+# Book text goes only to the local Ollama and MLflow below, never to a cloud API.
 
 dnd_config: configs/dnd.yaml          # its out_dir holds the documents; its source_dir the fields
 cosmere_config: configs/cosmere.yaml
@@ -20,3 +20,8 @@ tokens_per_pair: 150   # one model-written pair per ~150 document tokens ...
 min_pairs: 1           # ... at least this many per document
 max_pairs: 6           # ... and at most this many
 pilot_sample: 50       # documents in `dndllm qa pilot`
+
+# One MLflow trace per document the model is asked about. Traces hold book text: use only the local
+# MLflow. Remove both lines to turn tracing off.
+mlflow_tracking_uri: http://mlflow.pcc.localhost
+mlflow_experiment_id: "1"

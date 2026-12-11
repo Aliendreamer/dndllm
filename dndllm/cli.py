@@ -158,11 +158,13 @@ def _qa(args: argparse.Namespace) -> int:
     from dndllm.config_util import ConfigError
     from dndllm.documents import BuildError
     from dndllm.qa import client as qa_client
+    from dndllm.qa import tracing
     from dndllm.qa.config import load_config
 
     cfg = _load_config(load_config, args.config)
     if isinstance(cfg, int):
         return cfg
+    tracing.set_up(cfg)
     model = qa_client.OllamaClient(
         cfg.ollama_url, cfg.model, keep_alive=cfg.keep_alive, seed=cfg.seed
     )

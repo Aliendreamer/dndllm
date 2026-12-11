@@ -140,7 +140,7 @@ uv run dndllm tokens build --source dnd_5etools     # its token files, with the 
 
 Pairs for instruction tuning come from the D&D, Cosmere and 5etools documents (run all three
 document builds first), following `configs/qa.yaml`. They are written to `data/qa/` (committed encrypted). Book text goes only to the local
-Ollama named in the config, never to a cloud API.
+Ollama and MLflow named in the config, never to a cloud API.
 
 ```sh
 uv run dndllm qa pilot    # ~50 documents: read data/qa/pilot.txt, see the speed and the estimate
@@ -163,6 +163,9 @@ uv run dndllm qa build    # every document; resumable, so stop it any time and r
   asks for documents without a reply, and a new prompt version, model or model setting asks again.
   A broken or cut-off reply is not stored, so the next run asks for it again. Server errors and
   timeouts are retried twice before the build stops.
+- Each document the model is asked about makes one MLflow trace in the config's experiment (the
+  request, the reply, tokens, kept and dropped pairs). Stored replies make none. Remove
+  `mlflow_tracking_uri` and `mlflow_experiment_id` from the config to turn tracing off.
 - Generation needs the GPU (about two days for everything), so don't run it while training. Commands
   that reach Ollama must run outside the agent sandbox.
 
