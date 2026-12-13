@@ -152,6 +152,7 @@ Ollama and MLflow named in the config, never to a cloud API.
 uv run dndllm qa pilot    # ~50 documents: read data/qa/pilot.txt, see the speed and the estimate
 uv run dndllm qa pilot --source dnd_5etools   # the same, for one input only (dnd, cosmere, dnd_5etools)
 uv run dndllm qa build    # every document; resumable, so stop it any time and run it again
+uv run dndllm qa partial  # the training pairs available now, without the model (seconds, CPU)
 ```
 
 - **Template pairs** state D&D stat facts (AC, CR, spell level, range, rarity, …) as full
@@ -174,6 +175,13 @@ uv run dndllm qa build    # every document; resumable, so stop it any time and r
   `mlflow_tracking_uri` and `mlflow_experiment_id` from the config to turn tracing off.
 - Generation needs the GPU (about two days for everything), so don't run it while training. Commands
   that reach Ollama must run outside the agent sandbox.
+- **Partial pairs** (`qa partial`) are for training before the full build has run. They hold every
+  training document's template pairs plus the model pairs of documents whose reply is already
+  stored, in `data/qa/pairs-partial.parquet` only. The model is never asked and nothing is stored or
+  traced; `pairs.parquet` and `quiz.parquet` are not touched, and quiz documents give no pairs. On
+  2026-12-13 this gave 58,274 pairs: 58,261 template pairs (all D&D) and 13 model pairs. Most
+  stored pilot replies were made with an older prompt or for documents whose text has changed since,
+  so they no longer count; Cosmere has no partial pairs.
 
 Quality gates (run before calling a change done):
 
@@ -303,6 +311,34 @@ uv run dndllm train --config configs/train/domain.yaml
 - Result (2026-12-13): this run also had its best game scores at step 1,000 (about 3 reads):
   D&D 1.954, 5etools 2.316, Cosmere 2.415, English 3.168 (step 0: 2.241, 2.545, 2.848, 3.092).
   `runs/domain-short/checkpoints/step-000001000.pt` is the stage 2 model.
+
+### Train on the Q&A pairs (stage 3)
+
+Stage 3 starts from the stage 2 model and teaches it to answer questions. Each Q&A pair becomes a
+chat conversation: a system line naming the game and edition (for example `D&D 5e 2024`), the
+question, the answer. Only the answer counts in the loss. 80% of every step is conversations, 20%
+ordinary English and game text, so the model does not forget them. Until the full Q&A build has
+run, it trains on the partial pairs (almost all D&D stat facts; no Cosmere). In tmux, as above:
+
+```sh
+uv run dndllm qa partial                                 # the pairs file (seconds, no model)
+uv run dndllm train --config configs/train/instruct.yaml
+```
+
+- It takes about 10 minutes (180 steps, each pair read about 3 times) and writes to
+  `runs/instruct/`. Ctrl-C, continuing and MLflow work as in stage 1.
+- At the start it reports how many pairs it trains on, how many are held out (2% of the
+  documents, never trained on) and how many passes over the pairs it makes. Continuing is
+  refused if the pairs file was rewritten with other pairs.
+- At every validation (every 20 steps) it scores the held-out pairs, as `held-out pairs` in the
+  console and `held_out/pairs` in MLflow, counting the answers only. The held-out text scores
+  stay on the board: English and the game texts should not climb much.
+- It also answers the config's sample questions and four held-out pairs, printed with the expected
+  answer and saved under `samples/` in MLflow. A good answer has the right number, in the pair's
+  wording, and then stops.
+- Pick the checkpoint with the lowest held-out pairs score; milestones are kept every 60 steps
+  (one pass over the pairs). If the score turns up while the training loss keeps falling, the
+  model is memorizing the pairs.
 
 ## The idea
 

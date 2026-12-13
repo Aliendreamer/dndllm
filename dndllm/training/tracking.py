@@ -60,6 +60,12 @@ def _numbers(row: dict, smoothed: float | None = None) -> dict[str, float]:
     return {}
 
 
+def _sample_text(sample: dict) -> str:
+    """The prompt and what the model wrote; a held-out pair's answer also has the expected one."""
+    expected = f"\n(expected: {sample['expected']})" if "expected" in sample else ""
+    return f"[{sample['prompt']}]{sample['text']}{expected}"
+
+
 def _params(cfg: TrainConfig) -> dict[str, str]:
     values = cfg.result_fields()
     model = values.pop("model")
@@ -172,7 +178,7 @@ class Tracker:
             when = round(row["time"] * 1000)
             metrics += [Metric(k, v, when, row["step"]) for k, v in numbers.items()]
             if row["kind"] == "sample":
-                text = "\n\n".join(f"[{s['prompt']}]{s['text']}" for s in row["samples"])
+                text = "\n\n".join(_sample_text(s) for s in row["samples"])
                 file = f"samples/step-{row['step']:09}.txt"
                 self._client.log_text(self._state["run_id"], text + "\n", file)
             reached[row["kind"]] = row["step"]

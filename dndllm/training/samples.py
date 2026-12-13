@@ -1,4 +1,5 @@
-"""What the model writes when it continues a few fixed prompts (spec: Sample text)."""
+"""What the model writes when it continues a few fixed prompts (spec: Sample text), and how it
+answers questions (instruction-tuning: Answer samples)."""
 
 from __future__ import annotations
 
@@ -8,6 +9,8 @@ import torch
 from tokenizers import Tokenizer
 
 from dndllm.tokenizer.train import EOT
+
+IM_END = "<|im_end|>"
 
 TEMPERATURE = 0.8
 LIKELIEST = 50  # tokens to draw from
@@ -34,6 +37,27 @@ def continue_text(
         chances = torch.softmax(best.values / TEMPERATURE, dim=-1)
         token = int(best.indices[torch.multinomial(chances, 1, generator=draw)])
         if token == end:
+            break
+        ids.append(token)
+    return tok.decode(ids[start:])
+
+
+@torch.no_grad()
+def answer(
+    model: Callable[[torch.Tensor], torch.Tensor],
+    tok: Tokenizer,
+    prompt: str,
+    tokens: int,
+    context: int,
+    device: str,
+) -> str:
+    """The model's answer to a chat prompt: always its likeliest next token, up to `tokens`, ending
+    at the end-of-turn or end-of-text marker (instruction-tuning design D8)."""
+    ids = tok.encode(prompt, add_special_tokens=False).ids
+    start, ends = len(ids), {tok.token_to_id(IM_END), tok.token_to_id(EOT)}
+    for _ in range(tokens):
+        token = int(model(torch.tensor([ids[-context:]], device=device))[0, -1].argmax())
+        if token in ends:
             break
         ids.append(token)
     return tok.decode(ids[start:])

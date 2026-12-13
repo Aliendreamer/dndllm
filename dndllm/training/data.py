@@ -41,7 +41,7 @@ class Windows:
 @dataclass
 class Stream:
     name: str
-    windows: Windows
+    windows: Sequence[np.ndarray]  # text windows, or packed conversations (instruction tuning)
     per_block: int  # its windows in every block
 
 
@@ -57,7 +57,7 @@ def block_counts(shares: Sequence[float]) -> list[int]:
 class Mix:
     """An endless, repeatable sequence of windows drawn from several streams by share."""
 
-    def __init__(self, streams: list[tuple[str, float, Windows]], seed: int) -> None:
+    def __init__(self, streams: list[tuple[str, float, Sequence[np.ndarray]]], seed: int) -> None:
         counts = block_counts([share for _, share, _ in streams])
         self.streams = []
         for (name, _, windows), count in zip(streams, counts, strict=True):
@@ -98,11 +98,15 @@ class Mix:
         return stream.windows[int(self._pass(n, number)[place])]
 
     def windows(self, start: int, count: int) -> np.ndarray:
-        """Windows `start` to `start + count` of the sequence, as (count, context + 1) ids."""
+        """Windows `start` to `start + count` of the sequence, as (count, context + 1) ids. With
+        pairs, tokens outside the loss carry the `NOT_COUNTED` bit (training.pairs)."""
         return np.stack([self._window(i) for i in range(start, start + count)])
 
 
-def open_mix(cfg: TrainConfig) -> Mix:
+def open_mix(cfg: TrainConfig, pairs: Sequence[np.ndarray] | None = None) -> Mix:
+    """The training mix; with `pairs` (packed conversations) they take `pairs_share` of the
+    windows and the text the rest, split between general and game text as without them."""
+
     def windows(*sources: str) -> Windows:
         files = [
             f
@@ -111,11 +115,14 @@ def open_mix(cfg: TrainConfig) -> Mix:
         ]
         return Windows(files, cfg.model.context)
 
-    streams = [
-        (source, share * (1 - cfg.game_share), windows(source))
+    text = 1 - cfg.pairs_share if pairs is not None else 1.0
+    streams: list[tuple[str, float, Sequence[np.ndarray]]] = [
+        (source, text * share * (1 - cfg.game_share), windows(source))
         for source, share in cfg.general.items()
     ]
-    streams.append(("game", cfg.game_share, windows(*cfg.game)))
+    streams.append(("game", text * cfg.game_share, windows(*cfg.game)))
+    if pairs is not None:
+        streams.append(("pairs", cfg.pairs_share, pairs))
     return Mix([s for s in streams if s[1] > 0], cfg.seed)
 
 
@@ -127,9 +134,14 @@ def val_windows(cfg: TrainConfig) -> dict[str, np.ndarray]:
         windows = Windows(files, cfg.model.context)
         if not len(windows):
             raise ConfigError(f"{source}: too little held-out text for one window")
-        picks = np.linspace(0, len(windows) - 1, min(len(windows), cfg.eval_windows))
-        out[source] = np.stack([windows[int(i)] for i in picks.round()])
+        out[source] = spread(windows, cfg.eval_windows)
     return out
+
+
+def spread(windows: Sequence[np.ndarray], count: int) -> np.ndarray:
+    """Up to `count` windows spread evenly over all of them."""
+    picks = np.linspace(0, len(windows) - 1, min(len(windows), count))
+    return np.stack([windows[int(i)] for i in picks.round()])
 
 
 def token_files(cfg: TrainConfig) -> dict[str, list]:

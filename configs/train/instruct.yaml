@@ -1,0 +1,54 @@
+# Stage 3: instruction tuning of the proving-run model on Q&A pairs, from the stage 2 model.
+#   uv run dndllm qa partial        # writes the pairs file below (seconds, no model)
+#   uv run dndllm train --config configs/train/instruct.yaml
+# Change: openspec stage3-instruction-tuning. Each pair is a chat conversation; only the answer
+# counts in the loss. 80% of every step's windows are conversations, 20% ordinary text so English
+# and game text are not forgotten.
+# Partial pairs measured 2026-12-13: 57,060 to train on in 1,524 windows (2,048 tokens), 1,214
+# held out from 140 documents; all D&D stat facts (template pairs) and 13 model pairs.
+
+model: configs/model/small.yaml
+run_dir: runs/instruct            # checkpoints and metrics.jsonl (git-ignored)
+tokens_dir: data/tokens
+tokenizer_dir: data/tokenizer
+init_from: runs/domain-short/checkpoints/step-000001000.pt   # the stage 2 model; weights only
+
+pairs: data/qa/pairs-partial.parquet
+pairs_share: 0.8                  # of each step's windows
+pairs_holdout: 0.02               # of the pairs' documents: scored, never trained on
+
+seed: 1234
+total_tokens: 11_796_480          # 180 steps, each pair read about 3 times; about 10 minutes
+
+batch_size: 2
+accumulate: 16
+
+lr: 0.0001                        # half of stage 2's: the model only learns the answer format
+warmup_steps: 20
+
+general:
+  fineweb_edu: 0.7
+  cosmopedia: 0.2
+  gutenberg: 0.1
+game: [dnd, dnd_5etools, cosmere]
+game_share: 0.6                   # of the 20% text
+
+checkpoint_minutes: 15
+milestone_steps: 60               # one pass over the pairs: pick the best by the held-out pairs
+eval_steps: 20
+eval_windows: 64                  # the held-out pairs fill 34 windows: all are scored
+
+sample_prompts:
+  - "The goblin"
+answer_tokens: 40
+sample_questions:                 # trained on: does it recall, and stop at the end marker?
+  - {system: "D&D 5e", edition: "2024", question: "What is the Armor Class of Owlbear?"}
+  - {system: "D&D 5e", edition: "2014", question: "Tell me the rarity of Bag of Holding."}
+  - {system: "D&D 5e", edition: "2024", question: "What damage does Longsword have?"}
+  # worded unlike any template: does it answer the question, not the wording?
+  - {system: "D&D 5e", edition: "2024", question: "How tough is an owlbear to hit?"}
+  # no Cosmere pairs at all: what does it do untaught?
+  - {system: "Cosmere", edition: "", question: "Who is Kaladin?"}
+
+mlflow_tracking_uri: http://mlflow.pcc.localhost
+mlflow_experiment: dndllm

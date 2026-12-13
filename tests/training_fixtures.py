@@ -72,3 +72,65 @@ def raw_config(root: Path) -> dict:
         eval_steps=5,
         eval_windows=4,
     )
+
+
+def pair_row(doc_id: str, question: str, answer: str, **changes) -> dict:
+    """One training pair as the Q&A build writes it."""
+    row = dict(
+        id=f"{doc_id}.{question[:8]}",
+        question=question,
+        answer=answer,
+        quote="",
+        origin="template",
+        style="stat",
+        field="ac",
+        set="train",
+        doc_id=doc_id,
+        system="D&D 5e",
+        edition="2024",
+        setting="Multiverse",
+        book="XMM",
+        book_title="Monster Manual",
+        book_kind="bestiary",
+        doc_type="Monster",
+    )
+    return {**row, **changes}
+
+
+def default_pairs(count: int = 60) -> list[dict]:
+    """Short pairs over `count` documents, two per document, three editions."""
+    editions = ("2024", "2014", "both")
+    return [
+        pair_row(f"doc{i}", f"the {what} {i}?", f"the {what} {i % 7}.", edition=editions[i % 3])
+        for i in range(count)
+        for what in ("gold", "gate")
+    ]
+
+
+def write_pairs(path: Path, rows: list[dict] | None = None) -> Path:
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    from dndllm.qa.build import PAIR_SCHEMA
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    rows = default_pairs() if rows is None else rows
+    pq.write_table(pa.Table.from_pylist(rows, schema=PAIR_SCHEMA), path)
+    return path
+
+
+PAIRS_CONTEXT = 64  # a whole tiny conversation fits in a window
+
+
+def make_pairs_run(root: Path, rows: list[dict] | None = None, **changes) -> Path:
+    """A tiny run with a pairs file and a longer context; returns the train config's path."""
+    pairs = write_pairs(root / "pairs.parquet", rows)
+    settings = dict(
+        pairs=str(pairs),
+        pairs_share=0.5,
+        pairs_holdout=0.1,
+        total_tokens=12 * 4 * PAIRS_CONTEXT,  # 12 steps
+    )
+    path = make_run(root, **{**settings, **changes})
+    (root / "model.yaml").write_text(yaml.safe_dump({**MODEL, "context": PAIRS_CONTEXT}))
+    return path

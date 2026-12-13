@@ -55,18 +55,39 @@ change:
    27 hours.
 5. ~~**Phase 4**~~ done (change `training-mlflow`, archived 2026-12-11): training sends its numbers
    and sample text to MLflow, in the `dndllm` experiment.
-6. **Next: Phase 5**, the proving run (about 27 hours of GPU, only with the user's go-ahead).
-   Stage 1 (pretrain) done 2026-12-13: 2.5B tokens, 38,146 steps; final held-out loss English
-   3.09, D&D 2.26, 5etools 2.55, Cosmere 2.85 (`runs/pretrain/`, checkpoint
-   `step-000038146.pt`). Stage 2 (domain training) has no config or code yet.
-7. **Readable MLflow charts**, before Phase 5 stage 2 (domain training) starts. The steep loss of
-   the first few hundred steps squashes every chart, so later progress looks flat. MLflow cannot
-   fix this for all charts at once: its global "Configure charts" menu only has x-axis and line
-   smoothing, while log scale and ignore outliers are set chart by chart (checked in MLflow's
-   source on 2026-12-12). So training also sends a second set of curves that leave out the
-   first ~500 steps (loss smoothed over ~100 steps, and the held-out scores), which read well
-   with no chart setup. Own OpenSpec change. It does not apply to a run already under way,
-   which refuses to continue under a changed config.
+6. **Phase 5**, the proving run (only with the user's go-ahead for long GPU runs).
+   - ~~Stage 1 (pretrain)~~ done 2026-12-13: 2.5B tokens, 38,146 steps; final held-out loss
+     English 3.09, D&D 2.26, 5etools 2.55, Cosmere 2.85 (`runs/pretrain/`, checkpoint
+     `step-000038146.pt`, backed up in `~/projects/dndllm-weights/pretrain/`).
+   - ~~Stage 2 (domain training)~~ done 2026-12-13 (change `stage2-domain-training`, archived
+     2026-12-13; config `configs/train/domain.yaml`). A first run reading the game text 15 times
+     began memorizing it after about 3 reads (game held-out scores lowest at step 1,000, rising
+     after). The shorter run (`runs/domain-short/`, 1,400 steps, about 4 reads, ~1 h) was
+     best at step 1,000: D&D 1.954, 5etools 2.316, Cosmere 2.415, English 3.168 (step 0: 2.241,
+     2.545, 2.848, 3.092). `step-000001000.pt` is the stage 2 model, backed up in
+     `~/projects/dndllm-weights/domain/`. Not registered in MLflow's model registry (decided
+     2026-12-13; may revisit).
+   - ~~Stage 3 (instruction tuning)~~ done 2026-12-14 (change `stage3-instruction-tuning`,
+     archived 2026-12-14; config `configs/train/instruct.yaml`). Trained on the partial pairs
+     (`dndllm qa partial`: 57,060 pairs, almost all D&D template stat facts; most stored pilot
+     replies no longer apply, so no Cosmere), 80% conversations + 20% text, 180 steps (~3 passes,
+     ~10 min). Held-out pairs (2% of documents) 1.63 → 0.235, flat from step 40; English 3.17 →
+     3.21. The model answers in one sentence in the pairs' wording and stops, recalls trained
+     facts (Owlbear AC 13, Longsword 1d8) and understands rewordings ("How tough is an owlbear to
+     hit?" → its AC), but gives plausible wrong numbers for held-out entities, although their stat
+     blocks were in the stage 2 text: at 124M, reading does not become answerable facts.
+     `runs/instruct/checkpoints/step-000000180.pt` is the stage 3 model, backed up in
+     `~/projects/dndllm-weights/instruct/`. Phase 5's "answers simple D&D questions coherently"
+     is met for the format; exact facts are the open problem for Phases 7–8.
+   - Follow-up: 119 of the 1,214 held-out pairs have an identical question and answer in training
+     (the same entity in another book), so the held-out pairs score is slightly optimistic; drop
+     such training pairs in a later change. The full Q&A run (and the judge decision) is still to
+     do; stage 3 then reruns on `pairs.parquet` with a config change.
+   - **Next:** Phase 6 (terminal chat, Ollama export with the chat template, D&D quiz scorecard)
+     or the full Q&A run; to decide.
+7. ~~**Readable MLflow charts**~~ done (in change `stage2-domain-training`): MLflow also gets a
+   `readable/` group of curves that leave out the first ~500 steps (loss smoothed over ~100
+   steps, and the held-out scores).
 
 **To try before the full Q&A run: a strong local model as the Q&A judge.** The judge pass was
 turned down on 2026-12-06 (`mem:decisions/phase-1-data`, decision 6) because the generator would

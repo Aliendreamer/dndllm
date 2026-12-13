@@ -4,6 +4,10 @@
 Training-set documents give training pairs (`pairs.parquet`); quiz documents give test-only pairs
 (`quiz.parquet`). Validation documents are never loaded. Both files are written atomically, and
 only when every document has its reply.
+
+The partial pairs (`pairs-partial.parquet`; spec: Partial pairs without the model) are the training
+pairs available without the model: every training document's template pairs, plus the model pairs
+of the documents whose reply is already stored.
 """
 
 from __future__ import annotations
@@ -11,6 +15,7 @@ from __future__ import annotations
 from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from pathlib import Path
 
 import pyarrow as pa
 import pyarrow.parquet as pq
@@ -34,7 +39,7 @@ from dndllm.qa.sources import load_sources
 from dndllm.qa.templates import template_pairs
 from dndllm.text import text_sha1
 
-TRAIN_FILE, QUIZ_FILE = "pairs.parquet", "quiz.parquet"
+TRAIN_FILE, QUIZ_FILE, PARTIAL_FILE = "pairs.parquet", "quiz.parquet", "pairs-partial.parquet"
 CACHE_FILE = "cache/replies.jsonl"
 PAIR_SCHEMA = pa.schema(
     [
@@ -86,6 +91,13 @@ class QAResult:
     speed: Speed = field(default_factory=Speed)
 
 
+def _prompt(doc: dict, cfg: QAConfig) -> Prompt:
+    count = pair_count(
+        doc["est_tokens"], per=cfg.tokens_per_pair, low=cfg.min_pairs, high=cfg.max_pairs
+    )
+    return prompt_for(doc, count)
+
+
 def _cache_key(doc: dict, prompt: Prompt, cfg: QAConfig) -> str:
     options = request_options(cfg.seed)
     return reply_key(prompt.version, cfg.model, options, prompt.count, doc["text"])
@@ -133,16 +145,13 @@ def document_pairs(
 ) -> DocumentPairs:
     """Template and model pairs for one document, checked, deduplicated and tagged. It is traced
     when the model has to be asked; a stored reply makes no trace."""
-    count = pair_count(
-        doc["est_tokens"], per=cfg.tokens_per_pair, low=cfg.min_pairs, high=cfg.max_pairs
-    )
-    prompt = prompt_for(doc, count)
+    prompt = _prompt(doc, cfg)
     trace = cache.get(_cache_key(doc, prompt, cfg)) is None
-    inputs = {"doc_id": doc["id"], "pairs_asked": count, "document": doc["text"]}
+    inputs = {"doc_id": doc["id"], "pairs_asked": prompt.count, "document": doc["text"]}
     with tracing.span("document_pairs", "CHAIN", inputs, when=trace) as root:
         if trace:
             tracing.update_trace(
-                request_preview=f"{doc['id']}: {count} pairs asked",
+                request_preview=f"{doc['id']}: {prompt.count} pairs asked",
                 metadata=_trace_metadata(doc, prompt, cfg),
             )
         entry, asked = model_reply(doc, prompt, cfg, client, cache)
@@ -211,14 +220,15 @@ def _tagged_pairs(
     return records, drops
 
 
-def write_pairs(out_dir, pairs: list[dict]) -> None:
-    out_dir.mkdir(parents=True, exist_ok=True)
-    for name, rows in (
-        (TRAIN_FILE, [p for p in pairs if p["set"] != QUIZ]),
-        (QUIZ_FILE, [p for p in pairs if p["set"] == QUIZ]),
-    ):
-        table = pa.Table.from_pylist(rows, schema=PAIR_SCHEMA)
-        write_atomic(out_dir / name, lambda p, t=table: pq.write_table(t, p, compression="zstd"))
+def _write_table(path: Path, rows: list[dict]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    table = pa.Table.from_pylist(rows, schema=PAIR_SCHEMA)
+    write_atomic(path, lambda tmp: pq.write_table(table, tmp, compression="zstd"))
+
+
+def write_pairs(out_dir: Path, pairs: list[dict]) -> None:
+    _write_table(out_dir / TRAIN_FILE, [p for p in pairs if p["set"] != QUIZ])
+    _write_table(out_dir / QUIZ_FILE, [p for p in pairs if p["set"] == QUIZ])
 
 
 def build_pairs(
@@ -237,4 +247,33 @@ def build_pairs(
         if on_progress:
             on_progress(i, len(sources.docs), doc)
     write_pairs(cfg.out_dir, result.pairs)
+    return result
+
+
+def stored_pairs(
+    doc: dict, fields: dict | None, cfg: QAConfig, cache: ReplyCache
+) -> tuple[list[dict], Counter, bool]:
+    """(a document's pairs, drops by reason, whether its reply was stored), without the model:
+    no stored reply gives the template pairs only, and nothing is stored or traced."""
+    prompt = _prompt(doc, cfg)
+    entry = cache.get(_cache_key(doc, prompt, cfg))
+    kept, rejected = check_reply(doc["text"], entry["reply"], prompt.title) if entry else ([], [])
+    records, drops = _tagged_pairs(doc, fields, cfg, kept, rejected)
+    return records, drops, entry is not None
+
+
+def partial_pairs(cfg: QAConfig, *, on_progress: Progress | None = None) -> QAResult:
+    """The training pairs available without the model, written to the partial file only."""
+    sources = load_sources(cfg)
+    cache = ReplyCache(cfg.out_dir / CACHE_FILE)
+    docs = [d for d in sources.docs if d["holdout"] != QUIZ]
+    result = QAResult(stats=Counter(sources.stats))
+    for i, doc in enumerate(docs, 1):
+        records, drops, stored = stored_pairs(doc, sources.fields.get(doc["id"]), cfg, cache)
+        result.pairs += records
+        result.stats.update(drops)
+        result.stats["documents from storage" if stored else "documents without a reply"] += 1
+        if on_progress:
+            on_progress(i, len(docs), doc)
+    _write_table(cfg.out_dir / PARTIAL_FILE, result.pairs)
     return result

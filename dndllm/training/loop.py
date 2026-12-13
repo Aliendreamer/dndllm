@@ -23,9 +23,10 @@ from dndllm.model.qwen3 import Qwen3
 from dndllm.tokenizer.train import TOKENIZER_FILE, fingerprint, load_tokenizer
 from dndllm.training.checkpoints import check_identity, latest, load, save
 from dndllm.training.config import TrainConfig, TrainingError
-from dndllm.training.data import open_mix, token_files, val_windows
+from dndllm.training.data import BLOCK, open_mix, spread, token_files, val_windows
 from dndllm.training.metrics import MetricLog
-from dndllm.training.samples import continue_text
+from dndllm.training.pairs import ID_BITS, NOT_COUNTED, Pairs, open_pairs, prompt_text, system_line
+from dndllm.training.samples import answer, continue_text
 from dndllm.training.tracking import catch_up, followed
 
 FINAL_LR = 0.1  # share of the peak learning rate left at the end
@@ -65,18 +66,22 @@ def learning_rate(step: int, cfg: TrainConfig) -> float:
 
 
 def identity(cfg: TrainConfig) -> dict:
-    """Everything that decides the trained weights (design D2); the starting checkpoint by its
-    content, so moving the file is fine and replacing it is not (stage2 design D1)."""
-    start = {"starting checkpoint": _file_hash(cfg.init_from)} if cfg.init_from else {}
+    """Everything that decides the trained weights (design D2); the starting checkpoint and the
+    pairs file by their content, so moving a file is fine and replacing it is not (stage2 design
+    D1, instruction-tuning D6)."""
+    hashed = {
+        "starting checkpoint": ("init_from", cfg.init_from),
+        "pairs file": ("pairs", cfg.pairs),
+    }
     return {
         **cfg.result_fields(),
         "tokenizer": fingerprint(cfg.tokenizer_dir / TOKENIZER_FILE),
         **{f"tokens of {source}": files for source, files in token_files(cfg).items()},
-        **start,
+        **{key: _file_hash(path, field) for key, (field, path) in hashed.items() if path},
     }
 
 
-def _file_hash(path: Path) -> str:
+def _file_hash(path: Path, field: str) -> str:
     """SHA-256 of a file read in pieces (a checkpoint is 1.5 GB)."""
     digest = hashlib.sha256()
     try:
@@ -84,7 +89,7 @@ def _file_hash(path: Path) -> str:
             while piece := file.read(1 << 24):
                 digest.update(piece)
     except OSError as exc:
-        raise TrainingError(f"init_from {path} cannot be read ({exc.strerror})") from exc
+        raise TrainingError(f"{field} {path} cannot be read ({exc.strerror})") from exc
     return digest.hexdigest()
 
 
@@ -131,6 +136,19 @@ def _stop_on_signal() -> Iterator[threading.Event]:
         restore()
 
 
+IGNORE = -100  # a target that does not count in the loss
+HELD_SAMPLES = 4  # held-out pairs answered at every validation
+
+
+def window_losses(logits: torch.Tensor, targets: torch.Tensor) -> torch.Tensor:
+    """Each window's average loss over its counted targets (instruction-tuning design D4)."""
+    per_token = F.cross_entropy(
+        logits.flatten(0, 1), targets.flatten(), ignore_index=IGNORE, reduction="none"
+    ).view(targets.shape)
+    counted = (targets != IGNORE).sum(1)  # ignored targets already have a loss of 0
+    return per_token.sum(1) / counted.clamp(min=1)
+
+
 class Trainer:
     """The model and its optimizer on one device."""
 
@@ -156,20 +174,34 @@ class Trainer:
             weight_decay=0.0,
             fused=self.on_gpu,
         )
+        # With pairs, every window weighs the same and only counted tokens count in it; without,
+        # the loss is the plain mean, as before pairs existed (instruction-tuning design D4).
+        self.masked = cfg.pairs is not None
+        self._loss = self._window_loss_sum if self.masked else self._mean_loss
         # validation uses the plain one: its odd batch sizes would each be compiled again
         self._train_loss = torch.compile(self._loss) if use_compile else self._loss
+        # what one micro-batch's loss is divided by, so the step's loss is its average
+        self._per_step = cfg.step_windows if self.masked else cfg.accumulate
 
-    def _loss(self, x: torch.Tensor, y: torch.Tensor) -> torch.Tensor:
+    def _mean_loss(self, x: torch.Tensor, y: torch.Tensor) -> torch.Tensor:
         return F.cross_entropy(self.model(x).flatten(0, 1), y.flatten())
+
+    def _window_loss_sum(self, x: torch.Tensor, y: torch.Tensor) -> torch.Tensor:
+        return window_losses(self.model(x), y).sum()
 
     def _autocast(self) -> torch.autocast:
         return torch.autocast(self.device, dtype=torch.bfloat16, enabled=self.on_gpu)
 
     def _batches(self, windows: np.ndarray) -> Iterator[tuple[torch.Tensor, torch.Tensor]]:
-        """(read, predict) pairs of at most `batch_size` windows: the answers are one ahead."""
+        """(read, predict) pairs of at most `batch_size` windows: the answers are one ahead. A
+        token marked as not counted is read, but is not an answer to score (`IGNORE`)."""
         for part in torch.from_numpy(windows.astype(np.int64)).split(self.cfg.batch_size):
             part = part.to(self.device)
-            yield part[:, :-1], part[:, 1:]
+            if not self.masked:
+                yield part[:, :-1], part[:, 1:]
+                continue
+            ids, counted = part & ID_BITS, (part & NOT_COUNTED) == 0
+            yield ids[:, :-1], torch.where(counted[:, 1:], ids[:, 1:], IGNORE)
 
     def step(self, windows: np.ndarray, lr: float) -> tuple[float, float]:
         """One update; returns the loss and gradient size, or raises before a bad update."""
@@ -179,7 +211,7 @@ class Trainer:
         total = torch.zeros((), device=self.device)
         for x, y in self._batches(windows):
             with self._autocast():
-                loss = self._train_loss(x, y) / self.cfg.accumulate
+                loss = self._train_loss(x, y) / self._per_step
             loss.backward()
             total += loss.detach()
         norm = torch.nn.utils.clip_grad_norm_(self.model.parameters(), CLIP)
@@ -194,7 +226,8 @@ class Trainer:
         total = 0.0
         for x, y in self._batches(windows):
             with self._autocast():
-                total += self._loss(x, y).item() * len(x)
+                loss = self._loss(x, y).item()
+            total += loss if self.masked else loss * len(x)  # masked: already a sum over windows
         return total / len(windows)
 
     def continued(self, tok: Tokenizer, prompt: str) -> str:
@@ -203,6 +236,14 @@ class Trainer:
         with self._autocast():
             return continue_text(
                 self.model, tok, prompt, cfg.sample_tokens, cfg.model.context, self.device
+            )
+
+    def answered(self, tok: Tokenizer, prompt: str) -> str:
+        """The answer to a chat prompt, as the model would give it now."""
+        cfg = self.cfg
+        with self._autocast():
+            return answer(
+                self.model, tok, prompt, cfg.answer_tokens, cfg.model.context, self.device
             )
 
     def gpu_gb(self) -> float:
@@ -220,7 +261,11 @@ class _Run:
         self, cfg: TrainConfig, trainer: Trainer, tok: Tokenizer, say: Callable[[str], None]
     ) -> None:
         self.cfg, self.trainer, self.tok, self.say = cfg, trainer, tok, say
-        self.mix, self.val = open_mix(cfg), val_windows(cfg)
+        self.pairs: Pairs | None = open_pairs(cfg, tok) if cfg.pairs else None
+        self.mix = open_mix(cfg, self.pairs.train.windows if self.pairs else None)
+        self.val = val_windows(cfg)
+        if self.pairs:
+            self.val["pairs"] = spread(self.pairs.held.windows, cfg.eval_windows)
         self.identity = identity(cfg)
         self.step = self.saved_step = 0
         self.trend = Trend()
@@ -250,12 +295,51 @@ class _Run:
         log.write("val", self.step, losses={"english": english, **losses})
         game = " | ".join(f"{source} {losses[source]:.3f}" for source in self.cfg.game)
         self.say(f"  held-out text: English {english:.3f} | {game}")
-        if self.cfg.sample_prompts:
-            samples = [
-                {"prompt": prompt, "text": self.trainer.continued(self.tok, prompt)}
-                for prompt in self.cfg.sample_prompts
-            ]
+        if "pairs" in losses:
+            self.say(f"  held-out pairs: {losses['pairs']:.3f}")
+        samples = [
+            {"prompt": prompt, "text": self.trainer.continued(self.tok, prompt)}
+            for prompt in self.cfg.sample_prompts
+        ] + self._answers()
+        if samples:
             log.write("sample", self.step, samples=samples)
+
+    def _answers(self) -> list[dict]:
+        """The configured questions and the first held-out pairs, answered (design D8)."""
+        asked = [(s, e, q, None) for s, e, q in self.cfg.sample_questions]
+        if self.pairs:
+            asked += [
+                (r["system"], r["edition"], r["question"], r["answer"])
+                for r in self.pairs.held_rows[:HELD_SAMPLES]
+            ]
+        out = []
+        for system, edition, question, expected in asked:
+            text = self.trainer.answered(self.tok, prompt_text(system, edition, question))
+            sample = {"prompt": f"{system_line(system, edition)}: {question}", "text": f" → {text}"}
+            out.append(sample | ({"expected": expected} if expected is not None else {}))
+            hint = f" (expected: {expected})" if expected is not None else ""
+            self.say(f"  [{sample['prompt']}]{sample['text']}{hint}")
+        return out
+
+    def report_pairs(self) -> None:
+        """What a run with pairs trains on and holds out (spec: Packed conversations)."""
+        pairs, cfg = self.pairs, self.cfg
+        if not pairs:
+            return
+        per_block = next(s.per_block for s in self.mix.streams if s.name == "pairs")
+        windows = len(pairs.train.windows)
+        passes = cfg.total_steps * cfg.step_windows * per_block / BLOCK / windows
+        held_docs = len({row["doc_id"] for row in pairs.held_rows})
+        too_long = pairs.train.too_long + pairs.held.too_long
+        none = [system for system, n in pairs.held_by_system.items() if not n]
+        held = ", ".join(f"{system} {n:,}" for system, n in sorted(pairs.held_by_system.items()))
+        self.say(
+            f"pairs: {pairs.train_pairs:,} to train on in {windows:,} windows, "
+            f"about {passes:.1f} passes over them; {len(pairs.held_rows):,} held out "
+            f"({held_docs:,} documents: {held}); {too_long:,} too long, left out"
+        )
+        if none:
+            self.say(f"  no held-out pairs for {', '.join(none)}: no score for it")
 
     def train_step(self, log: MetricLog) -> None:
         cfg, started = self.cfg, time.perf_counter()
@@ -332,6 +416,7 @@ def train(
         path = latest(cfg.run_dir)
         saved = load(path) if path else None
         run = _Run(cfg, Trainer(cfg, device, use_compile), tok, say)
+        run.report_pairs()
         if saved:
             check_identity(saved["identity"], run.identity)
             run.restore(saved)

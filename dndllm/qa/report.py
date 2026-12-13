@@ -26,16 +26,38 @@ def format_drops(stats: Counter) -> str:
     return ", ".join(f"{r} {stats[r]:,}" for r in DROP_REASONS if stats[r]) or "none"
 
 
+def _pair_counts(pairs: list[dict]) -> list[str]:
+    return [
+        f"  by system: {_counts(Counter(system_label(p) for p in pairs))}",
+        f"  by book kind: {_counts(Counter(p['book_kind'] for p in pairs))}",
+        f"  by origin: {_counts(Counter(p['origin'] for p in pairs))}",
+        f"  by style: {_counts(Counter(p['style'] for p in pairs))}",
+    ]
+
+
+def format_partial(result: QAResult, path: str) -> str:
+    """The partial pairs report (spec: Partial pairs without the model)."""
+    stats = result.stats
+    return "\n".join(
+        [
+            f"dndllm qa partial → {path} (training pairs only; not the full build)",
+            f"  pairs {len(result.pairs):,}",
+            *_pair_counts(result.pairs),
+            f"  dropped: {format_drops(stats)}",
+            f"  training documents: with a stored reply {stats['documents from storage']:,}, "
+            f"without a reply {stats['documents without a reply']:,} (template pairs only), "
+            f"without an entity {stats['documents without an entity']:,}",
+        ]
+    )
+
+
 def format_build(result: QAResult, out_dir: str) -> str:
     pairs, stats, speed = result.pairs, result.stats, result.speed
     quiz = sum(p["set"] == QUIZ for p in pairs)
     lines = [
         f"dndllm qa build → {out_dir}",
         f"  pairs {len(pairs):,}: train {len(pairs) - quiz:,}, quiz {quiz:,} (test only)",
-        f"  by system: {_counts(Counter(system_label(p) for p in pairs))}",
-        f"  by book kind: {_counts(Counter(p['book_kind'] for p in pairs))}",
-        f"  by origin: {_counts(Counter(p['origin'] for p in pairs))}",
-        f"  by style: {_counts(Counter(p['style'] for p in pairs))}",
+        *_pair_counts(pairs),
         "  template pairs by field: "
         + _counts(Counter(f"{p['doc_type']}.{p['field']}" for p in pairs if p["field"])),
         f"  dropped: {format_drops(stats)}",

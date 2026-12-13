@@ -11,6 +11,7 @@ from dndllm.config_util import (
     SHARE_TOLERANCE,
     ConfigError,
     check_keys,
+    fraction,
     load_yaml,
     text_field,
     whole,
@@ -48,6 +49,13 @@ class TrainConfig:
     mlflow_tracking_uri: str | None = None  # the local MLflow server; None: nothing is sent
     mlflow_experiment: str | None = None
     init_from: Path | None = None  # a checkpoint whose model weights a new run starts from
+    # Q&A pairs (stage 3; instruction-tuning design D6): the pairs file, its share of the windows,
+    # the share of its documents held out, and the questions answered at every validation
+    pairs: Path | None = None
+    pairs_share: float = 0.0
+    pairs_holdout: float = 0.02
+    sample_questions: tuple[tuple[str, str, str], ...] = ()  # (system, edition, question)
+    answer_tokens: int = 40
 
     @property
     def step_windows(self) -> int:
@@ -69,14 +77,27 @@ class TrainConfig:
         """What decides the trained weights: not where files are, how often to save, or
         what to show."""
         values = asdict(self)
-        for name in FOLDERS + INTERVALS + SHOWN + ("init_from",):  # its file's hash is used
+        # init_from and pairs: their files' hashes are used instead
+        for name in FOLDERS + INTERVALS + SHOWN + ("init_from", "pairs"):
             del values[name]
+        if self.pairs is None:  # a run without pairs keeps the identity it had before them
+            for name in PAIRS_FIELDS:
+                values.pop(name, None)  # the shown ones are gone already
         return {**values, "general": list(self.general.items()), "game": list(self.game)}
 
 
 FOLDERS = ("run_dir", "tokens_dir", "tokenizer_dir")
 INTERVALS = ("checkpoint_minutes", "milestone_steps", "eval_steps", "eval_windows")
-SHOWN = ("sample_prompts", "sample_tokens", "mlflow_tracking_uri", "mlflow_experiment")
+SHOWN = (
+    "sample_prompts",
+    "sample_tokens",
+    "mlflow_tracking_uri",
+    "mlflow_experiment",
+    "sample_questions",
+    "answer_tokens",
+)
+PAIRS_FIELDS = ("pairs_share", "pairs_holdout", "sample_questions", "answer_tokens")
+QUESTION_KEYS = ("system", "edition", "question")
 
 
 def _number(value: Any) -> bool:
@@ -115,6 +136,47 @@ def _prompts(value: Any) -> tuple[str, ...]:
     return tuple(value)
 
 
+def _questions(value: Any) -> tuple[tuple[str, str, str], ...]:
+    def valid(q: Any) -> bool:
+        return (
+            isinstance(q, dict)
+            and set(q) == set(QUESTION_KEYS)
+            and all(isinstance(q[k], str) for k in QUESTION_KEYS)
+            and bool(q["system"].strip() and q["question"].strip())
+        )
+
+    if not isinstance(value, list) or not all(valid(q) for q in value):
+        raise ConfigError(
+            "sample_questions must be a list of {system, edition, question} "
+            f"(edition may be empty), got {value!r}"
+        )
+    return tuple(tuple(q[k].strip() for k in QUESTION_KEYS) for q in value)
+
+
+def _pairs(raw: dict) -> dict[str, Any]:
+    """The pairs settings; none of them without a pairs file."""
+    if "pairs" not in raw:
+        given = [name for name in PAIRS_FIELDS if name in raw]
+        if given:
+            raise ConfigError(f"{', '.join(given)} need a pairs file (pairs: …)")
+        return {}
+    share = raw.get("pairs_share")
+    if not _number(share) or not 0 < share <= 1:
+        raise ConfigError(f"pairs_share must be a number over 0, at most 1, got {share!r}")
+    defaults = {
+        "pairs_holdout": TrainConfig.pairs_holdout,
+        "answer_tokens": TrainConfig.answer_tokens,
+        **raw,
+    }
+    return {
+        "pairs": Path(text_field(raw, "pairs", "config")),
+        "pairs_share": float(share),
+        "pairs_holdout": fraction(defaults, "pairs_holdout"),
+        "sample_questions": _questions(raw.get("sample_questions", [])),
+        "answer_tokens": whole(defaults, "answer_tokens", 1),
+    }
+
+
 def parse_config(raw: Any) -> TrainConfig:
     if not isinstance(raw, dict):
         raise ConfigError("config: expected a mapping at the top level")
@@ -142,6 +204,7 @@ def parse_config(raw: Any) -> TrainConfig:
         mlflow_tracking_uri=mlflow_uri,
         mlflow_experiment=mlflow_experiment,
         init_from=Path(text_field(raw, "init_from", "config")) if "init_from" in raw else None,
+        **_pairs(raw),
     )
     if cfg.total_steps < 1:
         raise ConfigError(f"total_tokens must be at least one step's {cfg.step_tokens:,} tokens")
