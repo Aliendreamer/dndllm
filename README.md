@@ -283,13 +283,15 @@ tmux keys: press Ctrl-b, let go, then the key.
 ### Train on the game text (stage 2)
 
 Stage 2 starts from the finished stage 1 model and reads mostly game text (60%; each game text
-about 15 times), at a third of stage 1's learning rate. In tmux, as above:
+about 4 times), at a third of stage 1's learning rate. A first try that read the game text 15
+times began memorizing it after about 3 reads: its held-out game scores rose again while its
+training loss kept falling. In tmux, as above:
 
 ```sh
 uv run dndllm train --config configs/train/domain.yaml
 ```
 
-- It takes about 4 hours and writes to `runs/domain/`. Ctrl-C, continuing and MLflow work as in
+- It takes about 1 hour and writes to `runs/domain-short/`. Ctrl-C, continuing and MLflow work as in
   stage 1.
 - `init_from` in the config names the stage 1 checkpoint. Only its weights are used; the learning
   rate starts a new warmup. Continuing is refused if that checkpoint file was replaced (moving it
@@ -298,6 +300,9 @@ uv run dndllm train --config configs/train/domain.yaml
   Stage 2 has worked when the D&D, 5etools and Cosmere scores end clearly below their step-0
   values, English ends less than 0.1 above its step-0 value, and the samples use the games' words.
   If a game score starts rising while its training loss keeps falling, the model is memorizing.
+- Result (2026-12-13): this run also had its best game scores at step 1,000 (about 3 reads):
+  D&D 1.954, 5etools 2.316, Cosmere 2.415, English 3.168 (step 0: 2.241, 2.545, 2.848, 3.092).
+  `runs/domain-short/checkpoints/step-000001000.pt` is the stage 2 model.
 
 ## The idea
 
