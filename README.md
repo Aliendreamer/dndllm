@@ -85,6 +85,12 @@ uv run dndllm dnd build   # offline, takes seconds; safe to re-run
   checks are stored as metadata.
 - Declined and empty entities are left out; wrapped PDF lines are rejoined, and stat blocks keep
   their layout.
+- Classes, subclasses, feats, races, backgrounds, items, weapons and armor end with a `Facts:`
+  block written from the entity's structured fields: hit die, saving throws, prerequisites,
+  speeds, damage, cost and the like, plus a clean class table. Nothing in it is computed. A book
+  table goes into the facts block of the class or subclass it belongs to ("Rogue", "Life Domain
+  Spells"). Other book tables, such as "Trinkets", become documents of type `Table`. The report
+  counts facts blocks and tables, and names any field it could not turn into text.
 - About 2% of entities are held out for validation (`validation.parquet`), and about 5% are
   trained on but never used for Q&A (the quiz set). `holdout.json` records every entity's set,
   and later builds never change it. Delete `data/dnd/` only if you mean to draw new sets.
@@ -225,6 +231,39 @@ uv run dndllm tokens status      # exact documents and tokens per source and spl
 uv run dndllm train --config configs/train/pretrain.yaml   # start, or continue a stopped run
 ```
 
+Run it inside tmux so it survives closing the terminal:
+
+```sh
+tmux new -s train
+cd ~/projects/dndllm
+source .venv/bin/activate
+dndllm train --config configs/train/pretrain.yaml
+```
+
+tmux keys: press Ctrl-b, let go, then the key.
+
+| Keys | What it does |
+| --- | --- |
+| Ctrl-b d | detach: leave tmux, training keeps going |
+| Ctrl-b [ | scroll mode: arrows / PgUp / PgDn to scroll the output, q to leave |
+| Ctrl-b c | new window in the same session (e.g. for `nvidia-smi`) |
+| Ctrl-b n / Ctrl-b p | next / previous window |
+| Ctrl-b w | pick a window from a list |
+| Ctrl-b % / Ctrl-b " | split the window side by side / top and bottom |
+| Ctrl-b o | jump to the other split |
+| Ctrl-b x | close the current split or window (asks first) |
+| Ctrl-b ? | list every key |
+
+| Command (outside tmux) | What it does |
+| --- | --- |
+| `tmux ls` | list sessions |
+| `tmux attach -t train` | go back into the training session |
+| `tmux kill-session -t train` | end the session (stop training with Ctrl-C first) |
+
+- tmux does not survive a laptop restart or WSL shutting down. Afterwards start a new session and
+  run the same command: it continues from the newest complete checkpoint, deletes a checkpoint
+  that was half-written when the machine went down, and the old `runs/pretrain/lock` does not
+  block it.
 - Ctrl-C saves and stops; the same command continues exactly where it stopped. It also saves every
   15 minutes, keeping the newest two checkpoints plus the milestones (1.5 GB each).
 - It refuses to continue if the config, model, tokenizer or token files changed.

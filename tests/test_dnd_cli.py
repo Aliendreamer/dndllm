@@ -5,7 +5,7 @@ import yaml
 
 from dndllm.cli import main
 from tests.cli_helpers import assert_clean_fail
-from tests.dnd_fixtures import config_dict, make_canonical_folder
+from tests.dnd_fixtures import add_facts_book, config_dict, make_canonical_folder
 
 
 @pytest.fixture
@@ -72,3 +72,16 @@ def test_missing_source_folder_fails_cleanly(tmp_path, capsys):
     path.write_text(yaml.safe_dump(config_dict(tmp_path / "nowhere", tmp_path / "out")))
     assert main(["dnd", "build", "--config", str(path)]) == 1
     assert_clean_fail(capsys, "nowhere")
+
+
+def test_build_report_shows_facts_tables_and_unrendered(config_file, tmp_path, capsys):
+    canonical = tmp_path / "canonical"
+    add_facts_book(canonical)
+    data = json.loads((canonical / "core24.json").read_text())
+    data["entities"][-3]["fields"]["hd"] = "eight"
+    (canonical / "core24.json").write_text(json.dumps(data))
+    assert main(["dnd", "build", "--config", str(config_file)]) == 0
+    out = capsys.readouterr().out
+    assert "facts blocks: Class 1, Weapon 1" in out
+    assert "book tables: owned 1, standalone 1" in out
+    assert "not rendered: field:hd 1" in out

@@ -324,3 +324,38 @@ def make_large_folder(
             }
         )
     return root, books
+
+
+# --- structured fields and book tables (dnd-structured-facts) ---
+
+ROGUE_TEXT = "Rogue\nRogues rely on skill and stealth.\nLevel Proficiency Sneak 5th +3 3P6"
+
+
+def book_table(tid: str, name: str, columns: list[str], rows: list[list[str]]) -> dict:
+    cells = [{"cells": [{"value": v, "provenance": {}} for v in row]} for row in rows]
+    return {"id": tid, "name": name, "columns": columns, "rows": cells}
+
+
+def add_facts_book(canonical):
+    """Extra entities and tables on the 2024 fixture book."""
+    path = canonical / "core24.json"
+    data = json.loads(path.read_text())
+    rogue = entity("core24.class.rogue", "Class", "Rogue", "XPHB", "Edition2024", ROGUE_TEXT)
+    rogue["fields"] = {
+        "hd": {"number": 1, "faces": 8},
+        "proficiency": ["dex", "int"],
+        "classTableGroups": [{"colLabels": ["Sneak Attack"], "rows": [["3d6"]]}],
+    }
+    twin = entity("core24.class.twin", "Class", "Twin", "XPHB", "Edition2024", ROGUE_TEXT)
+    twin["fields"] = {"hd": {"number": 1, "faces": 12}}  # same page text, other facts
+    axe = entity("core24.weapon.battleaxe", "Weapon", "Battleaxe", "XPHB", "Edition2024", "Axe")
+    axe["fields"] = {"type": "M", "dmg1": "1d8", "dmgType": "S", "value": 1000}
+    data["entities"] += [rogue, twin, axe]
+    data["tables"] = [
+        book_table("core24.table.rogue", "Rogue", ["Level", "Sneak Attack"], [["5", "3d6"]]),
+        book_table("core24.table.trinkets", "Trinkets", ["d100", "Trinket"], [["1", "a bell"]]),
+        book_table(
+            "core24.table.item-types", "Item Types", ["code", "name"], [["M", "Melee Weapon"]]
+        ),
+    ]
+    path.write_text(json.dumps(data))

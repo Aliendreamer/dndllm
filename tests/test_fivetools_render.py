@@ -107,6 +107,22 @@ def test_table() -> None:
     assert lines == ["Trinkets", "d6 | Trinket", "1 | A rope", "2–5 | A whistle", "6 | A die"]
 
 
+def test_class_table_cells() -> None:
+    dice = {"type": "dice", "toRoll": [{"number": 3, "faces": 6}], "rollable": True}
+    lines, warnings = _render(
+        {
+            "type": "table",
+            "colLabels": ["Sneak Attack", "Bonus", "Movement"],
+            "rows": [
+                [dice, {"type": "bonus", "value": 2}, {"type": "bonusSpeed", "value": 10}],
+                [dice, {"type": "bonus", "value": 3}, {"type": "bonusSpeed", "value": 0}],
+            ],
+        }
+    )
+    assert lines == ["Sneak Attack | Bonus | Movement", "3d6 | +2 | +10 ft.", "3d6 | +3 | —"]
+    assert not warnings
+
+
 def test_boxes_quotes_and_statblocks() -> None:
     lines, _ = _render(
         [

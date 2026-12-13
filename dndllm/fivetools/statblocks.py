@@ -338,7 +338,9 @@ def _item_line(it: dict, item_types: ItemTypes) -> str:
     return name
 
 
-def _item(r: Renderer, it: dict, item_types: ItemTypes) -> list[str]:
+def item_lines(r: Renderer, it: dict, item_types: ItemTypes, *, facts: bool = False) -> list[str]:
+    """An item's lines. `facts` (the D&D facts block): no `entries` (the page text has them),
+    a Mastery line, and armor's `ac` as "Base Armor Class" (the books add Dexterity to it)."""
     lines = [_item_line(it, item_types)]
     if it.get("dmg1"):
         damage = DAMAGE_TYPES.get(it.get("dmgType", ""), "")
@@ -349,8 +351,12 @@ def _item(r: Renderer, it: dict, item_types: ItemTypes) -> list[str]:
         lines.append(f"Range: {it['range']} ft.")
     words = [PROPERTIES.get(str(p).split("|")[0], str(p)) for p in it.get("property") or []]
     lines.append(f"Properties: {', '.join(words)}" if words else "")
-    if it.get("ac") is not None:
-        lines.append(f"Armor Class: {it['ac']}")
+    if facts and it.get("mastery"):
+        lines.append(f"Mastery: {', '.join(str(m).split('|')[0] for m in it['mastery'])}")
+    if it.get("ac") is not None and facts and item_type(it) == "S":
+        lines.append(f"Armor Class bonus: +{it['ac']}")  # a shield adds to Armor Class
+    elif it.get("ac") is not None:
+        lines.append(f"{'Base Armor Class' if facts else 'Armor Class'}: {it['ac']}")
     if it.get("strength"):
         lines.append(f"Strength: {it['strength']}")
     if it.get("stealth"):
@@ -359,7 +365,13 @@ def _item(r: Renderer, it: dict, item_types: ItemTypes) -> list[str]:
         lines.append(f"Weight: {it['weight']:g} lb.")
     if cost := price(it.get("value")):
         lines.append(f"Cost: {cost}")
+    if facts:
+        return [line for line in lines if line]
     return lines + r.lines(it.get("entries", []))
+
+
+def _item(r: Renderer, it: dict, item_types: ItemTypes) -> list[str]:
+    return item_lines(r, it, item_types)
 
 
 _KINDS: dict[str, Callable[[Renderer, dict, ItemTypes], list[str]]] = {

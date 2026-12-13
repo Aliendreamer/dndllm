@@ -13,6 +13,7 @@ from pathlib import Path
 
 from dndllm.dnd.clean import clean_page
 from dndllm.dnd.config import BookConfig, DndConfig
+from dndllm.dnd.facts import facts_for, item_type_names, place_tables, table_body
 from dndllm.documents import (
     BuildError,
     HoldoutSettings,
@@ -33,6 +34,9 @@ _CAMEL = re.compile(r"(?<=[a-z])(?=[A-Z])")
 class CollectReport:
     drops: Counter = field(default_factory=Counter)  # reason -> count
     skipped: dict[str, str] = field(default_factory=dict)  # file -> reason
+    facts: Counter = field(default_factory=Counter)  # entity type -> documents with facts
+    tables: Counter = field(default_factory=Counter)  # "owned" / "standalone" -> count
+    unrendered: Counter = field(default_factory=Counter)  # field:/table:/tag:/entry: -> docs
 
 
 def book_files(source_dir: Path) -> list[str]:
@@ -53,6 +57,7 @@ def clean_name(name: str, label: str) -> str:
 
 
 def _document(book: BookConfig, entity: dict, body: str) -> dict:
+    """An entity's document; also used for standalone tables (shaped like an entity)."""
     label = type_label(entity["type"])
     name = clean_name(entity["name"], label)
     source_edition = entity["edition"].removeprefix("Edition")
@@ -78,6 +83,17 @@ def _document(book: BookConfig, entity: dict, body: str) -> dict:
     )
 
 
+def _table_entity(book_info: dict, table: dict) -> dict:
+    """A standalone book table in the shape `_document` reads (design D5)."""
+    return {
+        "id": table["id"],
+        "type": "Table",
+        "name": table["name"],
+        "edition": book_info["edition"],
+        "sourceBook": book_info["sourceBook"],
+    }
+
+
 def collect_documents(cfg: DndConfig) -> tuple[list[dict], CollectReport]:
     """One document per reviewed entity with text, in config book order; drops counted."""
     present = set(book_files(cfg.source_dir))
@@ -93,6 +109,14 @@ def collect_documents(cfg: DndConfig) -> tuple[list[dict], CollectReport]:
         )
     report = CollectReport()
     docs, seen, ids = [], set(), set()
+    item_types: dict[str, str] = {}  # earlier books name item types a later book lacks
+
+    def keep(book_file: str, doc: dict) -> None:
+        if doc["id"] in ids:
+            raise BuildError(f"{book_file}: entity id {doc['id']} is used twice")
+        ids.add(doc["id"])
+        docs.append(doc)
+
     for book in cfg.books:
         if book.skip:
             report.skipped[book.file] = book.skip
@@ -100,8 +124,12 @@ def collect_documents(cfg: DndConfig) -> tuple[list[dict], CollectReport]:
         try:
             data = json.loads((cfg.source_dir / book.file).read_text(encoding="utf-8"))
             entities = data.get("entities") or []
+            tables = data.get("tables") or []
         except (OSError, ValueError, AttributeError) as exc:
             raise BuildError(f"{book.file}: not a readable book file ({exc})") from exc
+        item_types = {**item_types, **item_type_names(tables)}
+        placement = place_tables(book.file, tables, entities)
+        kept_owners = set()
         for entity in entities:
             if entity.get("disposition") == "Declined":
                 report.drops["declined"] += 1
@@ -110,21 +138,40 @@ def collect_documents(cfg: DndConfig) -> tuple[list[dict], CollectReport]:
             if not body:
                 report.drops["empty"] += 1
                 continue
-            digest = text_sha1(body)
+            digest = text_sha1(body)  # duplicates on the page text alone
             if digest in seen:
                 report.drops["duplicate"] += 1
                 continue
             seen.add(digest)
+            unrendered: set[str] = set()
+            owned = placement.owned.get(entity.get("id", ""), [])
+            facts = facts_for(entity, owned, item_types, unrendered)
+            report.unrendered.update(unrendered)
+            if facts:
+                body += "\n\nFacts:\n" + "\n".join(facts)
             try:
                 doc = _document(book, entity, body)
             except KeyError as exc:
                 raise BuildError(
                     f"{book.file}: entity {entity.get('id', '?')} has no {exc} field"
                 ) from exc
-            if doc["id"] in ids:
-                raise BuildError(f"{book.file}: entity id {doc['id']} is used twice")
-            ids.add(doc["id"])
-            docs.append(doc)
+            if facts:
+                report.facts[doc["type"]] += 1
+            keep(book.file, doc)
+            if owned:
+                kept_owners.add(doc["id"])
+                report.tables["owned"] += len(owned)
+        # a table whose owner has no document (duplicate, empty) stands alone instead
+        lost = [t for oid, ts in placement.owned.items() if oid not in kept_owners for t in ts]
+        for table in placement.standalone + lost:
+            unrendered = set()
+            body = table_body(table, unrendered)
+            report.unrendered.update(unrendered)
+            if not body or text_sha1(body) in seen:
+                continue
+            seen.add(text_sha1(body))
+            keep(book.file, _document(book, _table_entity(data["book"], table), body))
+            report.tables["standalone"] += 1
     return docs, report
 
 

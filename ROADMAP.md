@@ -56,6 +56,17 @@ change:
 5. ~~**Phase 4**~~ done (change `training-mlflow`, archived 2026-12-11): training sends its numbers
    and sample text to MLflow, in the `dndllm` experiment.
 6. **Next: Phase 5**, the proving run (about 27 hours of GPU, only with the user's go-ahead).
+   Stage 1 (pretrain) done 2026-12-13: 2.5B tokens, 38,146 steps; final held-out loss English
+   3.09, D&D 2.26, 5etools 2.55, Cosmere 2.85 (`runs/pretrain/`, checkpoint
+   `step-000038146.pt`). Stage 2 (domain training) has no config or code yet.
+7. **Readable MLflow charts**, before Phase 5 stage 2 (domain training) starts. The steep loss of
+   the first few hundred steps squashes every chart, so later progress looks flat. MLflow cannot
+   fix this for all charts at once: its global "Configure charts" menu only has x-axis and line
+   smoothing, while log scale and ignore outliers are set chart by chart (checked in MLflow's
+   source on 2026-12-12). So training also sends a second set of curves that leave out the
+   first ~500 steps (loss smoothed over ~100 steps, and the held-out scores), which read well
+   with no chart setup. Own OpenSpec change. It does not apply to a run already under way,
+   which refuses to continue under a changed config.
 
 **To try before the full Q&A run: a strong local model as the Q&A judge.** The judge pass was
 turned down on 2026-12-06 (`mem:decisions/phase-1-data`, decision 6) because the generator would
@@ -172,6 +183,58 @@ pipeline. This takes days to a week of GPU time. Re-run stages 2–3 and the
 evaluations.
 
 **Done when:** the full model beats the proving model on our scorecard.
+
+### Phase 8: Mixture-of-experts variant
+
+Our model as an MoE: each layer has several smaller expert blocks and a router that sends each
+token through one or two of them. Total parameters decide how much it can store, active
+parameters decide the training speed, so it should hold more exact facts (dice, AC, HP, ranges)
+for the same GPU time. Still trained from scratch, in the Qwen3 MoE layout (`qwen3moe`), which
+Ollama runs. Added 2026-12-12.
+
+- Size that fits the 8 GB GPU: ~300–400M total, ~100M active. Larger (~1–2B total, ~150M
+  active) only with the optimizer state in system RAM, which is slower. A 16 GB (~8B) model
+  cannot be trained here: about 130 GB of training state and far more text than we have.
+- To reach the larger size, try: 8-bit optimizer state (~16 → ~10 bytes per parameter of training
+  state; a ~1B MoE then needs ~10 GB, split between GPU and RAM), and FP8 maths on the RTX 5070
+  (faster, but saves little memory). Training fully in 4–8 bits does not work: small weight
+  updates round to zero, so a high-precision copy of the weights stays. Quantizing to 4–8 bits
+  is for running the finished model (GGUF for Ollama), not for training.
+- RAM: Windows has 64 GB, WSL sees 47 GB. Before the larger size, raise `memory=` in Windows'
+  `.wslconfig` (to ~55 GB) so the offloaded optimizer state fits. Even then an 8B model is out:
+  it would fit in memory with offloading, but would take months to years and needs far more text
+  than our 2.64B tokens.
+- New parts: the router, a load-balancing loss so tokens do not all go to one expert, and the
+  expert layers in the Ollama export.
+- Same stages (pretrain, domain, Q&A) and the same data; check that 2.64B tokens is enough
+  text for the experts.
+
+**Done when:** the MoE model is compared with the dense Phase 7 model on the Phase 6 scorecard,
+especially the exact-number questions, at the same or lower GPU time.
+
+### Phase 10: Fine-tuning comparison
+
+A yardstick, not a replacement: our own models stay trained from scratch. Take one or more
+existing open models (no fixed choice; candidates include Qwen3 and Mistral / Ministral, ~1–8B,
+whatever fits) and fine-tune each on our domain text and Q&A pairs, to see how far our
+from-scratch models are from what a model pretrained on trillions of tokens reaches. Added
+2026-12-12.
+
+- Fits the 8 GB GPU with LoRA / QLoRA: the base model frozen (in 4 bits for QLoRA), only small
+  added weights trained.
+- Same data, same Phase 6 scorecard, same Ollama import, so the numbers are comparable.
+- Stretch try: Qwen4-35B-A3B (35B MoE, 3B active), the same model as the Q&A judge candidate
+  above. A user-shared post (2026-12-12) runs it with its full 1M-token context on one RTX 3060
+  (12 GB VRAM, 16 GB RAM), expert layers in system RAM. That claim is about running it, not
+  training it. Our RTX 5070 Laptop has less VRAM (8 vs 12 GB) but is a newer, faster GPU, and we
+  have 64 GB RAM against 16. With the experts in RAM and a short context (a few thousand tokens
+  is enough for fine-tuning), the GPU only holds attention, the context and the LoRA weights, so
+  8 GB is likely enough. To check: QLoRA on a 35B MoE with offloaded experts works with our
+  tools at all, and how slow it is (RAM and CPU speed matter most there).
+- Ministral writes our Q&A pairs, so a fine-tuned Ministral learns partly from its own answers:
+  keep that in mind when comparing it with the others.
+
+**Done when:** each fine-tuned model has a Phase 6 scorecard next to our dense and MoE models.
 
 ### Later (optional)
 

@@ -31,7 +31,8 @@ FIRST_TAGS = frozenset(
         "classFeature", "code", "coinflip", "color", "comic", "comicH1", "comicH2", "comicH3",
         "comicH4", "comicNote", "crochet", "damage", "filter", "font", "footnote", "help",
         "highlight", "homebrew", "i", "italic", "kbd", "link", "loader", "note", "quickref",
-        "s", "strike", "style", "sub", "subclass", "subclassFeature", "sup", "u", "underline",
+        "s", "strike", "style", "sub", "subclass", "subclassFeature", "sup", "tip", "u",
+        "underline",
     }
 )  # fmt: skip
 FIXED = {
@@ -221,7 +222,15 @@ class Renderer:
         return out
 
     def _cell(self, cell: object) -> str:
-        if isinstance(cell, dict) and cell.get("type") == "cell":
+        kind = cell.get("type") if isinstance(cell, dict) else None
+        if kind == "dice":  # class tables: {"toRoll": [{"number": 3, "faces": 6}]}
+            return " + ".join(f"{d['number']}d{d['faces']}" for d in cell.get("toRoll", []))
+        if kind in ("bonus", "bonusSpeed"):
+            value = int(cell.get("value", 0))
+            if kind == "bonus":
+                return f"{value:+d}"
+            return f"{value:+d} ft." if value else "—"  # the books print no speed bonus as —
+        if kind == "cell":
             roll = cell.get("roll")
             if roll:
                 if "exact" in roll:

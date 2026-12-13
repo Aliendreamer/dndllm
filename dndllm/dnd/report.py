@@ -32,6 +32,15 @@ def format_build(result: BuildResult, out_dir: str) -> str:
     lines += _table("type", docs, lambda d: d["type"])
     drops = ", ".join(f"{k} {v:,}" for k, v in sorted(result.report.drops.items())) or "none"
     lines.append(f"  dropped: {drops}")
+    for label, counts in (
+        ("facts blocks", result.report.facts),
+        ("book tables", result.report.tables),
+        ("not rendered", result.report.unrendered),
+    ):
+        if counts:
+            lines.append(
+                f"  {label}: " + ", ".join(f"{k} {v:,}" for k, v in sorted(counts.items()))
+            )
     for file, reason in result.report.skipped.items():
         lines.append(f"  skipped: {file} ({reason})")
     lines += missing_lines(result.missing, "entities", "books")
