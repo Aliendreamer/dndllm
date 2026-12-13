@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import threading
+from collections import deque
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from typing import Any
@@ -30,6 +31,9 @@ NAMES = {
     "hours_left": "speed/hours_left",
 }
 KINDS = ("train", "val", "sample")  # the log lines that are sent
+SMOOTH = 100  # steps in the smoothed training loss (stage2 design D2)
+READABLE_FROM = 500  # the readable copies leave out the steep first steps
+LATE = f"readable/from_step_{READABLE_FROM}/"
 
 
 def connect(uri: str) -> Any:
@@ -39,11 +43,20 @@ def connect(uri: str) -> Any:
     return MlflowClient(uri)
 
 
-def _numbers(row: dict) -> dict[str, float]:
+def _numbers(row: dict, smoothed: float | None = None) -> dict[str, float]:
+    """A row's MLflow numbers; `smoothed`: a train row's average loss over the last steps."""
+    late = row["step"] >= READABLE_FROM
     if row["kind"] == "val":
-        return {f"held_out/{source}": loss for source, loss in row["losses"].items()}
+        numbers = {f"held_out/{source}": loss for source, loss in row["losses"].items()}
+        return numbers | ({LATE + k: v for k, v in numbers.items()} if late else {})
     if row["kind"] == "train":
-        return {name: row[key] for key, name in NAMES.items()}
+        numbers = {name: row[key] for key, name in NAMES.items()}
+        if smoothed is None:
+            return numbers
+        numbers["readable/loss_avg100"] = smoothed
+        if late:
+            numbers |= {LATE + "loss": row["loss"], LATE + "loss_avg100": smoothed}
+        return numbers
     return {}
 
 
@@ -67,6 +80,8 @@ class Tracker:
         self._read = 0  # bytes of the log already handled
         self._client: Any = None
         self._failing = False
+        self._recent: deque[float] = deque(maxlen=SMOOTH)  # the last train losses read
+        self._smoothed: dict[int, float] = {}  # step -> smoothed loss, of this turn's rows
         self._place = {"uri": cfg.mlflow_tracking_uri, "experiment": cfg.mlflow_experiment}
         if fresh:  # now, not when MLflow answers: the next session must not join the old run
             self._state_file.unlink(missing_ok=True)
@@ -97,6 +112,13 @@ class Tracker:
 
     def _send(self, status: str | None) -> None:
         rows, end = self._new_rows()
+        recent = deque(self._recent, maxlen=SMOOTH)  # kept only if this turn succeeds
+        smoothed = {}
+        for row in rows:  # every row read, sent or not, so a restart gives the same averages
+            if row["kind"] == "train":
+                recent.append(row["loss"])
+                smoothed[row["step"]] = sum(recent) / len(recent)
+        self._smoothed = smoothed
         sent = self._state.get("sent", {})
         rows = [r for r in rows if r["kind"] in KINDS and r["step"] > sent.get(r["kind"], -1)]
         if rows or (status and self._state.get("status") != status):
@@ -107,7 +129,7 @@ class Tracker:
             self._send_rows(rows)
             if status and self._state["status"] != status:
                 self._set_status(status)
-        self._read = end
+        self._read, self._recent = end, recent
 
     def _new_rows(self) -> tuple[list[dict], int]:
         """The log's unread whole lines, and where they end."""
@@ -144,7 +166,7 @@ class Tracker:
             reached.clear()
 
         for row in rows:
-            numbers = _numbers(row)
+            numbers = _numbers(row, self._smoothed.get(row["step"]))
             if len(metrics) + len(numbers) > BATCH:
                 flush()
             when = round(row["time"] * 1000)

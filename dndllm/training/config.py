@@ -47,6 +47,7 @@ class TrainConfig:
     sample_tokens: int = 60
     mlflow_tracking_uri: str | None = None  # the local MLflow server; None: nothing is sent
     mlflow_experiment: str | None = None
+    init_from: Path | None = None  # a checkpoint whose model weights a new run starts from
 
     @property
     def step_windows(self) -> int:
@@ -68,7 +69,7 @@ class TrainConfig:
         """What decides the trained weights: not where files are, how often to save, or
         what to show."""
         values = asdict(self)
-        for name in FOLDERS + INTERVALS + SHOWN:
+        for name in FOLDERS + INTERVALS + SHOWN + ("init_from",):  # its file's hash is used
             del values[name]
         return {**values, "general": list(self.general.items()), "game": list(self.game)}
 
@@ -140,6 +141,7 @@ def parse_config(raw: Any) -> TrainConfig:
         sample_tokens=whole({"sample_tokens": 60, **raw}, "sample_tokens", 1),
         mlflow_tracking_uri=mlflow_uri,
         mlflow_experiment=mlflow_experiment,
+        init_from=Path(text_field(raw, "init_from", "config")) if "init_from" in raw else None,
     )
     if cfg.total_steps < 1:
         raise ConfigError(f"total_tokens must be at least one step's {cfg.step_tokens:,} tokens")

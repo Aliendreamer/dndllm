@@ -1,0 +1,42 @@
+# Stage 2: domain training of the proving-run model, from the stage 1 weights.
+#   uv run dndllm train --config configs/train/domain.yaml
+# Its step-0 held-out numbers are the stage 1 model on today's held-out text: the baseline.
+
+model: configs/model/small.yaml
+run_dir: runs/domain              # checkpoints and metrics.jsonl (git-ignored)
+tokens_dir: data/tokens
+tokenizer_dir: data/tokenizer
+init_from: runs/pretrain/checkpoints/step-000038146.pt   # weights only; a fresh schedule
+
+seed: 1234
+total_tokens: 340_000_000         # about 5,190 steps, about 4 hours
+
+batch_size: 2
+accumulate: 16
+
+lr: 0.0002                        # a third of stage 1's peak, so English is not forgotten
+warmup_steps: 200
+
+general:
+  fineweb_edu: 0.7
+  cosmopedia: 0.2
+  gutenberg: 0.1
+game: [dnd, dnd_5etools, cosmere]
+game_share: 0.6                   # each game text is read about 15 times
+
+checkpoint_minutes: 15
+milestone_steps: 1000
+eval_steps: 200
+eval_windows: 64
+
+sample_prompts:
+  - Once upon a time, there was
+  - The old dragon opened one eye and
+  - The fireball spell
+  - Kaladin raised his spear and
+  - A beholder is
+  - To cast a spell, a wizard
+sample_tokens: 60
+
+mlflow_tracking_uri: http://mlflow.pcc.localhost
+mlflow_experiment: dndllm

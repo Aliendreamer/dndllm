@@ -97,9 +97,10 @@ def test_a_run_is_sent_whole(path, server):
     assert [v for k, _, v in sent.points if k == "train/loss"] == [
         r["loss"] for r in rows(path, "train")
     ]
-    assert {k for k, _, _ in sent.points if not k.startswith("held_out/")} == set(
-        tracking.NAMES.values()
-    )
+    assert {k for k, _, _ in sent.points if not k.startswith("held_out/")} == {
+        *tracking.NAMES.values(),
+        "readable/loss_avg100",  # a 12-step run has no copies from step 500
+    }
     assert list(sent.files) == [f"samples/step-{n:09}.txt" for n in (0, 5, 10, 12)]
     assert "[the goblin]" in sent.files["samples/step-000000012.txt"]
     assert sent.statuses == ["RUNNING", "FINISHED"]
@@ -271,3 +272,69 @@ def test_no_prompts_no_text(tmp_path):
     path = make_run(tmp_path)
     run(path)
     assert rows(path, "sample") == []
+
+
+def _write_log(cfg, steps, val_every=100):
+    """A synthetic run log: a train row per step, a val row every `val_every` steps."""
+    import json
+
+    cfg.run_dir.mkdir(parents=True, exist_ok=True)
+    lines = []
+    for step in steps:
+        train = dict(loss=10.0 - step / 100, lr=0.001, grad_norm=0.5, tokens_per_s=9)
+        train |= dict(gpu_gb=1.0, hours_left=1.0)
+        lines.append({"kind": "train", "step": step, "time": step, **train})
+        if step % val_every == 0:
+            lines.append({"kind": "val", "step": step, "time": step, "losses": {"dnd": 3.0}})
+    with (cfg.run_dir / "metrics.jsonl").open("a") as file:
+        file.writelines(json.dumps(row) + "\n" for row in lines)
+
+
+def _points(server, name):
+    return {step: value for key, step, value in server.runs["run0"].points if key == name}
+
+
+def test_readable_curves(path, server):
+    cfg = load_config(path)
+    _write_log(cfg, range(1, 601))
+    assert Tracker(cfg, fresh=True, say=lambda line: None).turn()
+    smooth = _points(server, "readable/loss_avg100")
+    assert sorted(smooth) == list(range(1, 601))
+    assert smooth[1] == pytest.approx(9.99)  # only one step so far
+    assert smooth[3] == pytest.approx((9.99 + 9.98 + 9.97) / 3)
+    assert smooth[600] == pytest.approx(sum(10 - s / 100 for s in range(501, 601)) / 100)
+    late = "readable/from_step_500/"
+    assert sorted(_points(server, late + "loss")) == list(range(500, 601))
+    assert _points(server, late + "loss_avg100")[600] == smooth[600]
+    assert _points(server, late + "held_out/dnd") == {500: 3.0, 600: 3.0}
+    assert 400 in _points(server, "held_out/dnd")  # the raw curves keep every step
+
+
+def test_smoothed_curve_is_the_same_after_a_restart(path, server, tmp_path):
+    cfg = load_config(path)
+    _write_log(cfg, range(1, 301))
+    Tracker(cfg, fresh=True, say=lambda line: None).turn()
+    _write_log(cfg, range(301, 601))
+    Tracker(cfg, fresh=False, say=lambda line: None).turn()  # a new session reads the log again
+    split = _points(server, "readable/loss_avg100")
+    assert sorted(split) == list(range(1, 601))
+
+    whole = make_run(
+        tmp_path / "whole", mlflow_tracking_uri="http://mlflow.test", mlflow_experiment="x"
+    )
+    cfg_whole = load_config(whole)
+    _write_log(cfg_whole, range(1, 601))
+    server.runs.clear()
+    Tracker(cfg_whole, fresh=True, say=lambda line: None).turn()
+    assert _points(server, "readable/loss_avg100") == split
+
+
+def test_a_failed_turn_does_not_count_rows_twice(path, server):
+    cfg = load_config(path)
+    _write_log(cfg, range(1, 4))
+    tracker = Tracker(cfg, fresh=True, say=lambda line: None)
+    server.down = True
+    assert not tracker.turn()
+    server.down = False
+    assert tracker.turn()
+    assert _points(server, "readable/loss_avg100")[3] == pytest.approx((9.99 + 9.98 + 9.97) / 3)

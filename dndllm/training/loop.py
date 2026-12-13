@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import fcntl
+import hashlib
 import math
 import os
 import signal
@@ -64,12 +65,37 @@ def learning_rate(step: int, cfg: TrainConfig) -> float:
 
 
 def identity(cfg: TrainConfig) -> dict:
-    """Everything that decides the trained weights (design D2)."""
+    """Everything that decides the trained weights (design D2); the starting checkpoint by its
+    content, so moving the file is fine and replacing it is not (stage2 design D1)."""
+    start = {"starting checkpoint": _file_hash(cfg.init_from)} if cfg.init_from else {}
     return {
         **cfg.result_fields(),
         "tokenizer": fingerprint(cfg.tokenizer_dir / TOKENIZER_FILE),
         **{f"tokens of {source}": files for source, files in token_files(cfg).items()},
+        **start,
     }
+
+
+def _file_hash(path: Path) -> str:
+    """SHA-256 of a file read in pieces (a checkpoint is 1.5 GB)."""
+    digest = hashlib.sha256()
+    try:
+        with path.open("rb") as file:
+            while piece := file.read(1 << 24):
+                digest.update(piece)
+    except OSError as exc:
+        raise TrainingError(f"init_from {path} cannot be read ({exc.strerror})") from exc
+    return digest.hexdigest()
+
+
+def _start_from(run: _Run, path: Path) -> None:
+    """Take the model weights of another run's checkpoint; refuse another model or tokenizer."""
+    saved = load(path)
+    theirs, ours = saved.get("identity", {}), run.identity
+    differ = [key for key in ("model", "tokenizer") if theirs.get(key) != ours[key]]
+    if differ:
+        raise TrainingError(f"init_from {path} was trained with another {' and '.join(differ)}")
+    run.trainer.model.load_state_dict(saved["model"])
 
 
 @contextmanager
@@ -300,6 +326,8 @@ def train(
         raise TrainingError(
             f"the model has {cfg.model.vocab_size:,} words, the tokenizer {vocab:,}"
         )
+    if cfg.init_from and not cfg.init_from.is_file():
+        raise TrainingError(f"init_from {cfg.init_from} not found")
     with _only_one(cfg.run_dir), _stop_on_signal() as stop:
         path = latest(cfg.run_dir)
         saved = load(path) if path else None
@@ -312,6 +340,9 @@ def train(
                 catch_up(cfg, say)
                 return {"step": run.step, "finished": True}
             say(f"continuing from step {run.step:,}")
+        elif cfg.init_from:
+            _start_from(run, cfg.init_from)
+            say(f"starting from the weights of {cfg.init_from}")
         del saved  # 1.5 GB
         with closing(MetricLog(cfg.run_dir / "metrics.jsonl", run.step or None)) as log:
             log.write("start", run.step, device=device, torch=torch.__version__)
