@@ -178,8 +178,15 @@ uv run dndllm qa partial  # the training pairs available now, without the model 
 - **Partial pairs** (`qa partial`) are for training before the full build has run. They hold every
   training document's template pairs plus the model pairs of documents whose reply is already
   stored, in `data/qa/pairs-partial.parquet` only. The model is never asked and nothing is stored or
-  traced; `pairs.parquet` and `quiz.parquet` are not touched, and quiz documents give no pairs. On
-  2026-12-13 this gave 58,274 pairs: 58,261 template pairs (all D&D) and 13 model pairs. Most
+  traced; `pairs.parquet` and `quiz.parquet` are not touched. Quiz documents give no training
+  pairs; their template pairs go to `data/qa/quiz-partial.parquet`, for `dndllm quiz` only. On
+  2026-12-14 this gave 58,274 training pairs (58,261 template pairs, all D&D, and 13 model pairs)
+  and 5,822 quiz pairs (5,647 with expected facts).
+- Every template pair carries its **expected facts** (`expected`): the facts its answer states that
+  its question does not, as groups of alternatives. The quiz passes a model's answer when it states
+  every one. Short codes from stat blocks ("LE", "V, S") are left out: with spaces dropped, the
+  matcher would find them inside any word. Still loose: a wider wrong value that contains the
+  right one passes ("neutral" in "neutral evil"). Most
   stored pilot replies were made with an older prompt or for documents whose text has changed since,
   so they no longer count; Cosmere has no partial pairs.
 
@@ -342,6 +349,53 @@ uv run dndllm train --config configs/train/instruct.yaml
 - Pick the checkpoint with the lowest held-out pairs score; milestones are kept every 60 steps
   (one pass over the pairs). If the score turns up while the training loss keeps falling, the
   model is memorizing the pairs.
+
+### Score a checkpoint (the quiz)
+
+`dndllm quiz` asks a checkpoint questions it never trained on and gives a scorecard, to choose
+between checkpoints and runs. It answers with our own code (no Ollama, no export), greedily, so the
+same checkpoint always gets the same score. It needs the training config of the checkpoint's run.
+On the GPU, in tmux (about 10 minutes for the whole quiz):
+
+```sh
+uv run dndllm qa partial      # once: the quiz pairs (data/qa/quiz-partial.parquet)
+uv run dndllm quiz runs/instruct/checkpoints/step-000000180.pt --config configs/train/instruct.yaml
+uv run dndllm quiz <checkpoint> --config <its config> --limit 300   # a quick sample
+```
+
+- **Quiz pairs:** the template pairs of the quiz documents (2% of documents, never trained on):
+  stat questions such as "What is the Armor Class of X?". Passed when the answer states the
+  expected facts. Scored overall, per game and edition, and per question type.
+- **DndMcpAICsharpFun questions:** that project's chat-eval questions (`reference` 71,
+  `crosscheck` 53), read in place from `../DndMcpAICsharpFun/Tools/ModelEval/cases/`, passed by
+  the same rule as its `FactMatcher` (ported in `dndllm/quiz/match.py`). Its chat (Ministral with
+  retrieval) aims for 90%. Never tune on `crosscheck`: it is for scores only. Their edition is
+  "2014"/"2024" in the question, else the evidence books (`books_2024` in `configs/quiz.yaml`).
+- **Spot-checks:** questions about things that do not exist (`spot_checks` in the config), shown
+  next to the `not-found` cases for you to read: a good answer says it does not exist.
+- The report, every question with its expected facts, answer and result, is
+  `runs/<run>/quiz/<checkpoint>.json` (`-sample-N` for a sample). MLflow gets one run per checkpoint
+  in the experiment `dndllm-quiz`, so checkpoints compare side by side; compare only runs with the
+  same `sha256/*` params (the same questions).
+- Quiz pairs use 40 answer tokens, the DndMcpAICsharpFun questions 160 (`configs/quiz.yaml`).
+
+### Chat with the model (Ollama)
+
+`dndllm model ollama-load` exports a checkpoint (`runs/<run>/export/<checkpoint>.gguf`) and loads it
+into Ollama with the chat format it was trained on, its end markers as stop words, greedy answers
+and a default system line. Then chat with Ollama's own chat, or any Ollama UI on the PCC:
+
+```sh
+uv run dndllm model ollama-load runs/instruct/checkpoints/step-000000180.pt \
+  --config configs/train/instruct.yaml --url http://<Ollama address>:11434   # --replace to update
+docker exec -it <ollama container> ollama run dndllm
+>>> /set system D&D 5e 2014        # the edition (default D&D 5e 2024; Cosmere: /set system Cosmere)
+>>> What is the Armor Class of an owlbear?
+```
+
+- The model was trained on one question at a time, so long multi-turn chats drift.
+- Ollama keeps a copy of the weights; remove it with `ollama rm dndllm`. Commands that reach
+  Ollama must run outside the agent sandbox.
 
 ## The idea
 

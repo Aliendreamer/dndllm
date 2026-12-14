@@ -324,3 +324,46 @@ def test_articles_and_plural_labels_read_right():
     }
     assert "Cave Goat has an Intelligence score of 2." in answers
     assert not any(" a Intelligence" in a for a in answers)
+
+
+# ---- expected facts (phase6 D2) ------------------------------------------------------------------
+
+
+def test_every_template_answer_states_its_expected_facts():
+    from dndllm.fact_match import all_match
+    from dndllm.qa.templates import template_pairs
+    from tests.qa_fixtures import FROST_FIELDS_2024, dnd_docs
+
+    doc, fields = _goat()
+    spell = dnd_docs()[1]
+    pairs = (
+        template_pairs(doc, fields, seed=7)[0] + template_pairs(spell, FROST_FIELDS_2024, seed=7)[0]
+    )
+    for pair in pairs:
+        expected = pair["expected"]
+        assert all_match(expected, pair["answer"]), pair
+        assert not any(all_match([group], pair["question"]) for group in expected), pair
+    ac = next(p for p in pairs if p["field"] == "ac")
+    assert any("12" in group for group in ac["expected"])
+
+
+def test_a_group_only_the_document_shows_is_not_expected():
+    from dndllm.qa.templates import Fact, _expected
+
+    fact = Fact("duration", "duration", "1 minute", (("1 minute",), ("concentration",)))
+    assert _expected(fact, "How long does X last?", "X lasts 1 minute.") == [["1 minute"]]
+    assert _expected(fact, "Does 1 minute X last?", "X lasts 1 minute.") == []
+
+
+def test_short_codes_are_not_expected_they_match_inside_any_answer():
+    from dndllm.fact_match import all_match
+    from dndllm.qa.templates import Fact, _expected
+
+    fact = Fact("alignment", "alignment", "lawful evil", (("lawful evil", "LE"),))
+    expected = _expected(fact, "What is the alignment of X?", "X is lawful evil.")
+    assert expected == [["lawful evil"]]
+    assert not all_match(expected, "X has an alignment of neutral evil.")
+    only_code = Fact("components", "components", "V", (("V",),))
+    assert _expected(only_code, "What components does X need?", "X needs the components V.") == []
+    number = Fact("cr", "challenge rating", "2", (("2",),))
+    assert _expected(number, "What is the CR of X?", "X has a challenge rating of 2.") == [["2"]]

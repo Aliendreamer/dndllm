@@ -349,6 +349,20 @@ def test_answering_stops_at_the_end_of_turn_marker(pairs_path):
     assert answer(model, tok, "the", 8, cfg.model.context, "cpu") == tok.decode([gold, gold])
 
 
+def test_answering_keeps_no_gradients(pairs_path):
+    """Answer samples during training must not build a graph per token (GPU memory)."""
+    cfg = load_config(pairs_path)
+    tok = load_tokenizer(cfg.tokenizer_dir)
+    seen = []
+
+    def model(ids):
+        seen.append(torch.is_grad_enabled())
+        return torch.zeros(1, ids.shape[1], cfg.model.vocab_size)
+
+    answer(model, tok, "the", 3, cfg.model.context, "cpu")
+    assert seen and not any(seen)
+
+
 def test_start_report_names_what_is_trained_and_held_out(pairs_path):
     _, lines = _run(pairs_path, stop_at=1)
     text = "\n".join(lines)

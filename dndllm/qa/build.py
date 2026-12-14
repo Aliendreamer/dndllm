@@ -39,7 +39,8 @@ from dndllm.qa.sources import load_sources
 from dndllm.qa.templates import template_pairs
 from dndllm.text import text_sha1
 
-TRAIN_FILE, QUIZ_FILE, PARTIAL_FILE = "pairs.parquet", "quiz.parquet", "pairs-partial.parquet"
+TRAIN_FILE, QUIZ_FILE = "pairs.parquet", "quiz.parquet"
+PARTIAL_FILE, QUIZ_PARTIAL_FILE = "pairs-partial.parquet", "quiz-partial.parquet"
 CACHE_FILE = "cache/replies.jsonl"
 PAIR_SCHEMA = pa.schema(
     [
@@ -50,6 +51,7 @@ PAIR_SCHEMA = pa.schema(
         ("origin", pa.string()),  # template | llm
         ("style", pa.string()),  # stat | explain
         ("field", pa.string()),  # the entity field of a template pair; empty for llm
+        ("expected", pa.list_(pa.list_(pa.string()))),  # facts the answer states; [] for llm
         ("set", pa.string()),  # train | quiz (test only)
         ("doc_id", pa.string()),
         ("system", pa.string()),
@@ -193,6 +195,7 @@ def _tagged_pairs(
                 "origin": "llm",
                 "style": "explain",
                 "field": "",
+                "expected": [],
             }
         )
     records: list[dict] = []
@@ -263,17 +266,22 @@ def stored_pairs(
 
 
 def partial_pairs(cfg: QAConfig, *, on_progress: Progress | None = None) -> QAResult:
-    """The training pairs available without the model, written to the partial file only."""
+    """The pairs available without the model, written to the partial files only: training pairs
+    (templates and stored replies) and the quiz documents' template pairs."""
     sources = load_sources(cfg)
     cache = ReplyCache(cfg.out_dir / CACHE_FILE)
-    docs = [d for d in sources.docs if d["holdout"] != QUIZ]
     result = QAResult(stats=Counter(sources.stats))
-    for i, doc in enumerate(docs, 1):
-        records, drops, stored = stored_pairs(doc, sources.fields.get(doc["id"]), cfg, cache)
+    for i, doc in enumerate(sources.docs, 1):
+        fields = sources.fields.get(doc["id"])
+        if doc["holdout"] == QUIZ:  # template pairs only: the quiz has no use for model pairs
+            records, _ = _tagged_pairs(doc, fields, cfg, kept=[], rejected=[])
+        else:
+            records, drops, stored = stored_pairs(doc, fields, cfg, cache)
+            result.stats.update(drops)
+            result.stats["documents from storage" if stored else "documents without a reply"] += 1
         result.pairs += records
-        result.stats.update(drops)
-        result.stats["documents from storage" if stored else "documents without a reply"] += 1
         if on_progress:
-            on_progress(i, len(docs), doc)
-    _write_table(cfg.out_dir / PARTIAL_FILE, result.pairs)
+            on_progress(i, len(sources.docs), doc)
+    _write_table(cfg.out_dir / PARTIAL_FILE, [p for p in result.pairs if p["set"] != QUIZ])
+    _write_table(cfg.out_dir / QUIZ_PARTIAL_FILE, [p for p in result.pairs if p["set"] == QUIZ])
     return result

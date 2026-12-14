@@ -15,6 +15,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
+from dndllm import fact_match
 from dndllm.qa.check import UNPARSED_FIELD, VALUE_NOT_IN_TEXT, contains, normalise
 
 Evidence = tuple[tuple[str, ...], ...]
@@ -705,6 +706,25 @@ def _wording(fact: Fact, name: str, seed: int, pair_id: str) -> tuple[str, str]:
     return _sentence(question.format(**values)), _sentence(answer.format(**values))
 
 
+def _stated(variant: str) -> bool:
+    """Whether a variant can be asked of an answer: the matcher drops spaces, so a short code
+    ("LE", "V") would be found inside any word; numbers keep their digit edges."""
+    normal = fact_match.normalise(variant)
+    return len(normal) > 2 or normal.isdigit()
+
+
+def _expected(fact: Fact, question: str, answer: str) -> list[list[str]]:
+    """The fact's evidence groups that its answer states and its question does not: what a model's
+    answer must state (some groups only check the document, such as "concentration")."""
+    said, asked = fact_match.normalise(answer), fact_match.normalise(question)
+    groups = [[v for v in group if _stated(v)] for group in fact.evidence]
+    return [
+        group
+        for group in groups
+        if group and fact_match.any_match(group, said) and not fact_match.any_match(group, asked)
+    ]
+
+
 def template_pairs(doc: dict, fields: dict, seed: int) -> tuple[list[dict], Counter]:
     """One pair per fact whose evidence is in the document text; drops counted by reason."""
     found, unparsed = facts(doc["type"], fields)
@@ -728,6 +748,7 @@ def template_pairs(doc: dict, fields: dict, seed: int) -> tuple[list[dict], Coun
                 "origin": "template",
                 "style": "stat",
                 "field": fact.field,
+                "expected": _expected(fact, question, answer),
             }
         )
     return pairs, stats

@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections import Counter
 
 from dndllm.documents import QUIZ
-from dndllm.qa.build import QAResult
+from dndllm.qa.build import QUIZ_PARTIAL_FILE, QAResult
 from dndllm.qa.check import DROP_REASONS
 
 
@@ -38,11 +38,16 @@ def _pair_counts(pairs: list[dict]) -> list[str]:
 def format_partial(result: QAResult, path: str) -> str:
     """The partial pairs report (spec: Partial pairs without the model)."""
     stats = result.stats
+    train = [p for p in result.pairs if p["set"] != QUIZ]
+    quiz = len(result.pairs) - len(train)
+    scored = sum(bool(p["expected"]) for p in result.pairs if p["set"] == QUIZ)
     return "\n".join(
         [
             f"dndllm qa partial → {path} (training pairs only; not the full build)",
-            f"  pairs {len(result.pairs):,}",
-            *_pair_counts(result.pairs),
+            f"  pairs {len(train):,}",
+            *_pair_counts(train),
+            f"  quiz pairs {quiz:,} (template pairs of quiz documents, test only; "
+            f"{scored:,} with expected facts) → {QUIZ_PARTIAL_FILE}",
             f"  dropped: {format_drops(stats)}",
             f"  training documents: with a stored reply {stats['documents from storage']:,}, "
             f"without a reply {stats['documents without a reply']:,} (template pairs only), "

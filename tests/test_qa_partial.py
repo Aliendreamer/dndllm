@@ -9,6 +9,7 @@ from dndllm.qa.build import (
     CACHE_FILE,
     PARTIAL_FILE,
     QUIZ_FILE,
+    QUIZ_PARTIAL_FILE,
     TRAIN_FILE,
     build_pairs,
     partial_pairs,
@@ -49,7 +50,7 @@ def test_documents_without_a_stored_reply_get_template_pairs_only(cfg):
     assert result.stats["documents without a reply"] >= 1
 
 
-def test_quiz_and_validation_documents_give_no_pairs_and_no_test_file(cfg):
+def test_quiz_and_validation_documents_give_no_training_pairs_and_no_full_test_file(cfg):
     build_pairs(cfg, FakeClient())
     (cfg.out_dir / QUIZ_FILE).unlink()
     partial_pairs(cfg)
@@ -59,6 +60,17 @@ def test_quiz_and_validation_documents_give_no_pairs_and_no_test_file(cfg):
         p["doc_id"] for p in pairs
     }
     assert not (cfg.out_dir / QUIZ_FILE).exists()
+
+
+def test_quiz_documents_template_pairs_go_to_the_partial_quiz_file(cfg):
+    build_pairs(cfg, FakeClient())  # replies stored for every document, quiz ones too
+    full_quiz = [p for p in _read(cfg, QUIZ_FILE) if p["origin"] == "template"]
+    result = partial_pairs(cfg)
+    quiz = _read(cfg, QUIZ_PARTIAL_FILE)
+    assert quiz and quiz == full_quiz  # template pairs only, the same as the full build's
+    assert {p["set"] for p in quiz} == {"quiz"}
+    assert not {p["doc_id"] for p in quiz} & {p["doc_id"] for p in _read(cfg, PARTIAL_FILE)}
+    assert sum(p["set"] == "quiz" for p in result.pairs) == len(quiz)
 
 
 def test_stored_replies_and_full_build_files_are_left_as_they_are(cfg):
@@ -97,6 +109,6 @@ def test_cli_partial_prints_its_report_without_the_model(tmp_path, capsys, monke
     config = write_setup(tmp_path)
     assert main(["qa", "partial", "--config", str(config)]) == 0
     out = capsys.readouterr().out
-    assert "dndllm qa partial" in out and "without a reply" in out
+    assert "dndllm qa partial" in out and "without a reply" in out and "quiz pairs" in out
     assert (tmp_path / "qa" / PARTIAL_FILE).exists()
     assert not (tmp_path / "qa" / TRAIN_FILE).exists()

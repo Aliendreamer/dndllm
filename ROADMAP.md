@@ -84,8 +84,12 @@ change:
      book), making the held-out score optimistic; such training pairs (128) are now left out.
      `runs/instruct/` predates the rule. The full Q&A run (and the judge decision) is still to
      do; stage 3 then reruns on `pairs.parquet` with a config change.
-   - **Next:** Phase 6 (terminal chat, Ollama export with the chat template, D&D quiz scorecard)
-     or the full Q&A run; to decide.
+   - Next (decided 2026-12-14): Phase 6 before the full Q&A run.
+8. **Phase 6: quiz and chat** (change `phase6-quiz-and-chat`): `dndllm quiz` scores a checkpoint
+   with our own code (quiz pairs of quiz documents with expected facts; DndMcpAICsharpFun's 124
+   chat-eval questions with its FactMatcher rule; spot-checks), report file + MLflow `dndllm-quiz`;
+   `dndllm model ollama-load` puts a checkpoint in Ollama with the chat template, so chat is
+   Ollama's own (no chat code of ours, user's choice).
 7. ~~**Readable MLflow charts**~~ done (in change `stage2-domain-training`): MLflow also gets a
    `readable/` group of curves that leave out the first ~500 steps (loss smoothed over ~100
    steps, and the held-out scores).

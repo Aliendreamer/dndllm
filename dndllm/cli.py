@@ -298,6 +298,31 @@ def _tokens(args: argparse.Namespace) -> int:
     return 0
 
 
+def _ollama_load(args: argparse.Namespace) -> int:
+    """Load a checkpoint into Ollama for chat (spec language-model: Chat in Ollama)."""
+    from dndllm.model.chat import load_into_ollama
+    from dndllm.model.export import ExportError
+    from dndllm.model.ollama_check import OllamaError, OllamaServer
+    from dndllm.training.config import TrainingError
+
+    try:
+        gguf = load_into_ollama(
+            OllamaServer(args.url),
+            args.checkpoint,
+            args.config,
+            args.name,
+            args.system,
+            replace=args.replace,
+        )
+    except (TrainingError, ExportError) as exc:
+        return _fail(str(exc), "nothing was sent to Ollama")
+    except OllamaError as exc:
+        return _fail(str(exc), "check that Ollama runs and that --url is its address")
+    print(f"loaded {args.checkpoint} into Ollama as {args.name} (file {gguf})")
+    print(f"chat: ollama run {args.name}   (change the edition with /set system D&D 5e 2014)")
+    return 0
+
+
 def _model(args: argparse.Namespace) -> int:
     import tempfile
 
@@ -334,6 +359,31 @@ def _model(args: argparse.Namespace) -> int:
             "the export or the model layout does not match what Ollama runs",
         )
     print(f"  PASS: same replies and token ids for all {len(cases)} prompts")
+    return 0
+
+
+def _quiz(args: argparse.Namespace) -> int:
+    """Score a checkpoint (spec model-quiz)."""
+    import torch
+
+    from dndllm.quiz.config import load_config
+    from dndllm.quiz.questions import QuizError
+    from dndllm.quiz.run import run_quiz
+
+    cfg = _load_config(load_config, args.quiz_config)
+    if isinstance(cfg, int):
+        return cfg
+    if args.device == "cuda" and not torch.cuda.is_available():
+        print(f"FAIL  {NO_GPU_HINT}")
+        return 1
+    try:
+        run_quiz(args.checkpoint, args.config, cfg, device=args.device, say=print, limit=args.limit)
+    except torch.OutOfMemoryError:
+        return _fail("the GPU ran out of memory", "close what uses the GPU, or use --device cpu")
+    except QuizError as exc:
+        return _fail(str(exc), "nothing was scored")
+    except KeyboardInterrupt:
+        return _fail("stopped", "nothing was saved; run it again")
     return 0
 
 
@@ -486,7 +536,7 @@ def build_parser() -> argparse.ArgumentParser:
         action.add_argument("--config", default="configs/tokenizer.yaml", help="tokenizer config")
         action.set_defaults(handler=_tokens)
 
-    model = sub.add_parser("model", help="check the model against Ollama")
+    model = sub.add_parser("model", help="our model in Ollama: check it, load it to chat")
     model_sub = model.add_subparsers(dest="model_command", metavar="<action>", required=True)
     check = model_sub.add_parser(
         "ollama-check", help="prove that Ollama runs our exported model as we do"
@@ -494,6 +544,23 @@ def build_parser() -> argparse.ArgumentParser:
     check.add_argument("--url", required=True, help="Ollama's address, http://<host>:11434")
     check.add_argument("--tokenizer", default="data/tokenizer", help="tokenizer folder")
     check.set_defaults(handler=_model)
+
+    load = model_sub.add_parser("ollama-load", help="load a checkpoint into Ollama to chat with it")
+    load.add_argument("checkpoint", help="a checkpoint, runs/<run>/checkpoints/step-*.pt")
+    load.add_argument("--config", required=True, help="the training config of its run")
+    load.add_argument("--url", required=True, help="Ollama's address, http://<host>:11434")
+    load.add_argument("--name", default="dndllm", help="the Ollama model name")
+    load.add_argument("--system", default="D&D 5e 2024", help="the default system line")
+    load.add_argument("--replace", action="store_true", help="replace a model of that name")
+    load.set_defaults(handler=_ollama_load)
+
+    quiz = sub.add_parser("quiz", help="score a checkpoint on questions it never trained on")
+    quiz.add_argument("checkpoint", help="a checkpoint, runs/<run>/checkpoints/step-*.pt")
+    quiz.add_argument("--config", required=True, help="the training config of its run")
+    quiz.add_argument("--quiz-config", default="configs/quiz.yaml", help="the quiz config")
+    quiz.add_argument("--limit", type=_positive_int, default=None, help="a sample of N quiz pairs")
+    quiz.add_argument("--device", choices=["cuda", "cpu"], default="cuda")
+    quiz.set_defaults(handler=_quiz)
 
     train = sub.add_parser("train", help="train the model, or continue a stopped run")
     train.add_argument("--config", required=True, help="training config (configs/train/*.yaml)")

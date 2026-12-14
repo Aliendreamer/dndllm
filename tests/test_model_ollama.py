@@ -21,6 +21,7 @@ class FakeOllama(BaseHTTPRequestHandler):
     models: list[str] = []
     replies: dict[str, dict] = {}
     calls: list[tuple[str, str]] = []
+    created: list[dict] = []
     blob = b""
 
     def _handle(self):
@@ -32,6 +33,7 @@ class FakeOllama(BaseHTTPRequestHandler):
         elif self.path.startswith("/api/blobs/"):
             FakeOllama.blob = body
         elif self.path == "/api/create":
+            FakeOllama.created.append(json.loads(body))
             FakeOllama.models.append(json.loads(body)["model"] + ":latest")
         elif self.path == "/api/generate":
             request = json.loads(body)
@@ -60,7 +62,7 @@ def _replies(cases: list[Case]) -> dict[str, dict]:
 
 @pytest.fixture
 def url():
-    FakeOllama.models, FakeOllama.calls = ["other:latest"], []
+    FakeOllama.models, FakeOllama.calls, FakeOllama.created = ["other:latest"], [], []
     FakeOllama.replies = _replies(CASES)
     server = HTTPServer(("127.0.0.1", 0), FakeOllama)
     threading.Thread(target=server.serve_forever, daemon=True).start()

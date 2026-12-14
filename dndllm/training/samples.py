@@ -42,6 +42,11 @@ def continue_text(
     return tok.decode(ids[start:])
 
 
+def answer_precision(device: str) -> torch.autocast:
+    """How the model runs to answer and to train: bfloat16 on the GPU, float32 on the CPU."""
+    return torch.autocast(device, dtype=torch.bfloat16, enabled=device == "cuda")
+
+
 @torch.no_grad()
 def answer(
     model: Callable[[torch.Tensor], torch.Tensor],

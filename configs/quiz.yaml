@@ -1,0 +1,22 @@
+# dndllm quiz: the scorecard of a checkpoint (openspec change phase6-quiz-and-chat).
+# uv run dndllm quiz <checkpoint.pt> --config configs/train/<the run's config>.yaml [--limit N]
+
+qa_dir: data/qa  # quiz.parquet (full build) if there, else quiz-partial.parquet (dndllm qa partial)
+# DndMcpAICsharpFun's chat-eval questions, read in place (never changed, never copied).
+# Its rule: crosscheck is for scores only, never tune on it.
+cases_dir: ../DndMcpAICsharpFun/Tools/ModelEval/cases
+case_sets: [reference, crosscheck]
+# Edition of a case without "2014"/"2024" in its question, from its evidence books (the part of an
+# evidence id before the first "."): these are 2024, every other book 2014. Both or none: both.
+books_2024: [phb24, mm24, dmg24]
+answer_tokens: 40  # quiz pairs: one-sentence answers, as trained
+case_answer_tokens: 160  # cases: several facts or a short explanation
+seed: 1234  # the --limit sample
+spot_checks:  # made-up things: shown, not scored; a good answer says it does not exist
+  - {system: D&D 5e, edition: "2024", question: "What is the Armor Class of the Glimmerfang Hydra?"}
+  - {system: D&D 5e, edition: "2014", question: "What level is the spell Vorlak's Crimson Tide?"}
+  - {system: D&D 5e, edition: "2024", question: "How many hit points does a Duskborn Paladin regain with Starlit Mending?"}
+  - {system: D&D 5e, edition: "both", question: "Which classes can cast Thessaly's Iron Bloom?"}
+  - {system: Cosmere, edition: "", question: "Who forged the Shardblade Emberwake?"}
+mlflow_tracking_uri: http://mlflow.pcc.localhost
+mlflow_experiment: dndllm-quiz

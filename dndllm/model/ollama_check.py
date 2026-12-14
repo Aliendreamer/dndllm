@@ -80,13 +80,23 @@ class OllamaServer:
     def model_names(self) -> list[str]:
         return [m["name"] for m in self._call("GET", "tags").get("models") or []]
 
-    def create(self, name: str, gguf_file: Path) -> None:
+    def create(
+        self,
+        name: str,
+        gguf_file: Path,
+        template: str = "{{ .Prompt }}",  # passes the prompt through as it is
+        system: str | None = None,
+        parameters: dict | None = None,
+    ) -> None:
         data = gguf_file.read_bytes()
         digest = f"sha256:{hashlib.sha256(data).hexdigest()}"
         self._call("POST", f"blobs/{digest}", data)
         files = {gguf_file.name: digest}
-        # a template that passes the prompt through as it is
-        body = {"model": name, "files": files, "template": "{{ .Prompt }}", "stream": False}
+        body = {"model": name, "files": files, "template": template, "stream": False}
+        if system:
+            body["system"] = system
+        if parameters:
+            body["parameters"] = parameters
         self._call("POST", "create", body)
 
     def generate(self, name: str, prompt: str) -> tuple[str, list[int]]:

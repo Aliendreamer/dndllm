@@ -2,13 +2,17 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 import torch
 
+from dndllm.config_util import ConfigError
 from dndllm.io import write_atomic
-from dndllm.training.config import TrainingError
+from dndllm.model.qwen3 import Qwen3
+from dndllm.tokenizer.train import TOKENIZER_FILE, fingerprint
+from dndllm.training.config import TrainConfig, TrainingError, load_config
 
 KEEP = 2  # the newest this many stay, plus the milestones
 
@@ -55,6 +59,45 @@ def load(path: Path) -> dict[str, Any]:
         raise TrainingError(
             f"{path} cannot be read; delete it to continue from the checkpoint before it"
         ) from exc
+
+
+WEIGHTS_IDENTITY = ("model", "tokenizer")  # what must match to use a checkpoint's weights
+
+
+def model_weights(path: Path, ours: dict, what: str) -> dict[str, Any]:
+    """A checkpoint's model weights; refused when it was trained with another model layout or
+    tokenizer than `ours` (an identity, or just its `WEIGHTS_IDENTITY` keys)."""
+    saved = load(path)
+    theirs = saved.get("identity", {})
+    differ = [key for key in WEIGHTS_IDENTITY if theirs.get(key) != ours[key]]
+    if differ:
+        raise TrainingError(f"{what} {path} was trained with another {' and '.join(differ)}")
+    return saved["model"]
+
+
+@dataclass
+class RunModel:
+    """A checkpoint's model, ready to answer, with its run's training config."""
+
+    model: Qwen3
+    cfg: TrainConfig
+    device: str
+
+
+def run_model(checkpoint: Path, train_config: Path, device: str) -> RunModel:
+    """Load `checkpoint` with the training config of its run (phase6 design D3b); refused when
+    the config is unreadable or names another model layout or tokenizer."""
+    try:
+        cfg = load_config(train_config)
+    except (ConfigError, OSError) as exc:
+        raise TrainingError(f"training config {train_config}: {exc}") from exc
+    ours = {
+        "model": cfg.result_fields()["model"],
+        "tokenizer": fingerprint(cfg.tokenizer_dir / TOKENIZER_FILE),
+    }
+    model = Qwen3(cfg.model)
+    model.load_state_dict(model_weights(checkpoint, ours, "checkpoint"))
+    return RunModel(model.to(device).eval(), cfg, device)
 
 
 def check_identity(saved: dict, ours: dict) -> None:

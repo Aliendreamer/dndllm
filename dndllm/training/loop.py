@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import fcntl
-import hashlib
 import math
 import os
 import signal
@@ -19,14 +18,15 @@ import torch
 import torch.nn.functional as F
 from tokenizers import Tokenizer
 
+from dndllm.io import file_hash
 from dndllm.model.qwen3 import Qwen3
 from dndllm.tokenizer.train import TOKENIZER_FILE, fingerprint, load_tokenizer
-from dndllm.training.checkpoints import check_identity, latest, load, save
+from dndllm.training.checkpoints import check_identity, latest, load, model_weights, save
 from dndllm.training.config import TrainConfig, TrainingError
 from dndllm.training.data import BLOCK, open_mix, spread, token_files, val_windows
 from dndllm.training.metrics import MetricLog
 from dndllm.training.pairs import ID_BITS, NOT_COUNTED, Pairs, open_pairs, prompt_text, system_line
-from dndllm.training.samples import answer, continue_text
+from dndllm.training.samples import answer, answer_precision, continue_text
 from dndllm.training.tracking import catch_up, followed
 
 FINAL_LR = 0.1  # share of the peak learning rate left at the end
@@ -82,25 +82,15 @@ def identity(cfg: TrainConfig) -> dict:
 
 
 def _file_hash(path: Path, field: str) -> str:
-    """SHA-256 of a file read in pieces (a checkpoint is 1.5 GB)."""
-    digest = hashlib.sha256()
     try:
-        with path.open("rb") as file:
-            while piece := file.read(1 << 24):
-                digest.update(piece)
+        return file_hash(path)
     except OSError as exc:
         raise TrainingError(f"{field} {path} cannot be read ({exc.strerror})") from exc
-    return digest.hexdigest()
 
 
 def _start_from(run: _Run, path: Path) -> None:
     """Take the model weights of another run's checkpoint; refuse another model or tokenizer."""
-    saved = load(path)
-    theirs, ours = saved.get("identity", {}), run.identity
-    differ = [key for key in ("model", "tokenizer") if theirs.get(key) != ours[key]]
-    if differ:
-        raise TrainingError(f"init_from {path} was trained with another {' and '.join(differ)}")
-    run.trainer.model.load_state_dict(saved["model"])
+    run.trainer.model.load_state_dict(model_weights(path, run.identity, "init_from"))
 
 
 @contextmanager
@@ -190,7 +180,7 @@ class Trainer:
         return window_losses(self.model(x), y).sum()
 
     def _autocast(self) -> torch.autocast:
-        return torch.autocast(self.device, dtype=torch.bfloat16, enabled=self.on_gpu)
+        return answer_precision(self.device)
 
     def _batches(self, windows: np.ndarray) -> Iterator[tuple[torch.Tensor, torch.Tensor]]:
         """(read, predict) pairs of at most `batch_size` windows: the answers are one ahead. A
