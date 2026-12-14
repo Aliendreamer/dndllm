@@ -90,6 +90,25 @@ change:
    chat-eval questions with its FactMatcher rule; spot-checks), report file + MLflow `dndllm-quiz`;
    `dndllm model ollama-load` puts a checkpoint in Ollama with the chat template, so chat is
    Ollama's own (no chat code of ours, user's choice).
+9. ~~**Phase 6: quiz and chat**~~ done 2026-12-14 (change `phase6-quiz-and-chat`). Stage 3
+   baseline: 33% of quiz pairs (exact numbers 2–25%, common values 50–75%), 0/124 of the app's
+   questions; made-up things get confident made-up stats. Ollama answers word for word as our code.
+10. **Goal decided 2026-12-14: the model replaces Ministral in the DndMcpAICsharpFun app** (it
+    chooses the app's tools itself, reads their results, answers from them). Three changes, in
+    order, each scored with the app's 124 questions:
+    1. **Long context** (change `long-context`): 2,048 → 8,192 tokens, the app's size; rotary base
+       10,000 → 500,000, about 100M tokens continued from the stage 2 model (`runs/long/`).
+       **Done 2026-12-14:** 1,526 steps, about 2.3 h; chosen checkpoint the final
+       `step-000001526.pt` (backed up in `~/projects/dndllm-weights/long/`). English by quarter of
+       the 8,192 window 3.70 | 3.64 | 3.62 | 3.63 (step 0: 4.41 → 5.08, getting worse further in).
+       At 2,048 tokens against stage 2: fineweb 3.17 (3.19), cosmopedia 2.36 (2.39), gutenberg 4.46
+       (4.58), dnd 1.98 (1.95), 5etools 2.34 (2.32), cosmere 2.46 (2.42). Find the number 72% at
+       the end (0% at step 0; 67–89% from step 400 on, 2 passages per cell so ±11 points per
+       passage); at 8,000 tokens it finds the number at 90% depth, sometimes at 50%, rarely at 10%.
+    2. **Tool calls and answering from results:** trained on conversations recorded from the app
+       with Ministral (our own questions, never the eval cases), Qwen3 `<tool_call>` format,
+       many wordings per question; "not in the results" when it is not.
+    3. **Into the app:** Ollama template with tools; the app's ModelEval with `CHAT_MODEL=dndllm`.
 7. ~~**Readable MLflow charts**~~ done (in change `stage2-domain-training`): MLflow also gets a
    `readable/` group of curves that leave out the first ~500 steps (loss smoothed over ~100
    steps, and the held-out scores).

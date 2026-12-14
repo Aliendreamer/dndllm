@@ -55,10 +55,27 @@ def test_unknown_field_and_wrong_shape_are_refused():
         parse_config([1])
 
 
-def test_output_equals_the_reference_qwen3():
+def test_rotary_base_is_optional_and_defaults_to_the_old_value():
+    assert parse_config(RAW).rope_theta == ROPE_THETA
+    assert parse_config({**RAW, "rope_theta": 500000}).rope_theta == 500000.0
+
+
+@pytest.mark.parametrize("bad", [1, 0.5, -3, "x", True, None])
+def test_bad_rotary_base_names_the_field(bad):
+    with pytest.raises(ConfigError, match="rope_theta"):
+        parse_config({**RAW, "rope_theta": bad})
+
+
+def test_rotary_base_turns_the_positions():
+    with torch.no_grad():
+        assert not torch.allclose(_model()(_ids()), _model(rope_theta=500000.0)(_ids()))
+
+
+@pytest.mark.parametrize("theta", [ROPE_THETA, 500000.0])
+def test_output_equals_the_reference_qwen3(theta):
     from transformers import Qwen3Config, Qwen3ForCausalLM
 
-    cfg, model = tiny_config(), _model()
+    cfg, model = tiny_config(rope_theta=theta), _model(rope_theta=theta)
     reference = Qwen3ForCausalLM(
         Qwen3Config(
             vocab_size=cfg.vocab_size,
@@ -70,7 +87,7 @@ def test_output_equals_the_reference_qwen3():
             head_dim=cfg.head_width,
             max_position_embeddings=cfg.context,
             rms_norm_eps=NORM_EPS,
-            rope_parameters={"rope_type": "default", "rope_theta": ROPE_THETA},
+            rope_parameters={"rope_type": "default", "rope_theta": theta},
             tie_word_embeddings=True,
         )
     ).eval()

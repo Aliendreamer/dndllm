@@ -338,3 +338,9 @@ def test_a_failed_turn_does_not_count_rows_twice(path, server):
     server.down = False
     assert tracker.turn()
     assert _points(server, "readable/loss_avg100")[3] == pytest.approx((9.99 + 9.98 + 9.97) / 3)
+
+
+def test_long_context_checks_are_sent_under_their_own_names():
+    row = {"kind": "long", "step": 3, "scores": {"english_q1": 3.1, "passkey": 0.5}}
+    assert "long" in tracking.KINDS
+    assert tracking._numbers(row) == {"long/english_q1": 3.1, "long/passkey": 0.5}

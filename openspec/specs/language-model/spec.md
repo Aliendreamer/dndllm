@@ -9,7 +9,8 @@ proof that Ollama runs it as our code does.
 
 ### Requirement: Model configured by file
 The model's size SHALL come from a YAML config: vocabulary, context length, layers, width, heads and
-feed-forward width. An invalid value SHALL be refused with an error naming the field.
+feed-forward width, and optionally the rotary position base (10,000 when left out). An invalid value
+SHALL be refused with an error naming the field.
 
 #### Scenario: Proving-run size
 - **WHEN** the model is built from the proving-run config
@@ -17,6 +18,14 @@ feed-forward width. An invalid value SHALL be refused with an error naming the f
 
 #### Scenario: Width that does not divide into heads
 - **WHEN** the config's width is not a multiple of its heads, or gives an odd width per head
+- **THEN** loading the config fails naming the field
+
+#### Scenario: Rotary base
+- **WHEN** a config sets the rotary base
+- **THEN** the model's positions turn by that base, and a config without it behaves exactly as before
+
+#### Scenario: Invalid rotary base
+- **WHEN** the rotary base is not a number above 1
 - **THEN** loading the config fails naming the field
 
 ### Requirement: Qwen3 layout
@@ -40,7 +49,7 @@ A model whose vocabulary size differs from the tokenizer's SHALL be refused.
 
 #### Scenario: File holds the whole model
 - **WHEN** a model is exported
-- **THEN** the file holds every weight with its values, the layout settings, the vocabulary, the merges and the special tokens
+- **THEN** the file holds every weight with its values, the layout settings (including the context length and the rotary base of the model's config), the vocabulary, the merges and the special tokens
 
 ### Requirement: Ollama check
 A command SHALL prove that Ollama runs an exported model as our code does: it trains a tiny model on

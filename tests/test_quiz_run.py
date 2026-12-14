@@ -94,7 +94,7 @@ def test_another_model_layout_is_refused(tmp_path, trained):
     raw["model"] = str(other / "model.yaml")
     (other / "train.yaml").write_text(yaml.safe_dump(raw))
     cfg = load_quiz_config(write_quiz_setup(tmp_path, rows=_rows()))
-    with pytest.raises(QuizError, match="model"):
+    with pytest.raises(QuizError, match="other settings: layers"):
         quiz_run.run_quiz(checkpoints[-1], other / "train.yaml", cfg, device="cpu", say=print)
 
 

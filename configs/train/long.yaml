@@ -1,0 +1,51 @@
+# Long context: the stage 2 model continued at 8,192 tokens, the size the DndMcpAICsharpFun app
+# gives its chat model. Step 1 of 3 toward the model in the app (then tool calls, then the app).
+#   uv run dndllm train --config configs/train/long.yaml
+# Change: openspec long-context. The rotary base goes from 10,000 to 500,000 (design D1); the start
+# report says so. Mostly long English books (the only long documents), little game text: the
+# stage 2 model read it 3 times already, and more began memorizing (stage 2 result).
+# Measured 2026-12-14: 6.25 GB of GPU memory, about 12,000 tokens/s.
+# What to watch at each validation (README, Long context):
+#   English by quarter: the later quarters should be as low as the first, or lower;
+#   at 2,048 tokens, source by source: close to stage 2's (fineweb_edu 3.19, cosmopedia 2.39,
+#   gutenberg 4.58, dnd 1.95, 5etools 2.32, cosmere 2.42); English weighs the sources differently;
+#   find the number: at 8,000 tokens about as good as at 2,000 (step 0 is the baseline).
+
+model: configs/model/small-8k.yaml
+run_dir: runs/long                # checkpoints and metrics.jsonl (git-ignored)
+tokens_dir: data/tokens
+tokenizer_dir: data/tokenizer
+init_from: runs/domain-short/checkpoints/step-000001000.pt   # the stage 2 model; weights only
+
+seed: 1234
+total_tokens: 100_007_936         # 1,526 steps of 65,536 tokens, about 2.3 hours
+
+batch_size: 1                     # one window of 8,192 tokens at a time
+accumulate: 8                     # 65,536 tokens a step, as stage 2
+
+lr: 0.0001
+warmup_steps: 100
+
+general:
+  gutenberg: 0.5                  # whole books: the long text
+  fineweb_edu: 0.35
+  cosmopedia: 0.15
+game: [dnd, dnd_5etools, cosmere]
+game_share: 0.1                   # about 0.7 more reads of the game text
+
+checkpoint_minutes: 15
+milestone_steps: 500
+eval_steps: 200
+eval_windows: 64
+
+sample_prompts:
+  - Once upon a time, there was
+  - The old dragon opened one eye and
+  - The fireball spell
+  - Kaladin raised his spear and
+  - A beholder is
+  - To cast a spell, a wizard
+sample_tokens: 60
+
+mlflow_tracking_uri: http://mlflow.pcc.localhost
+mlflow_experiment: dndllm

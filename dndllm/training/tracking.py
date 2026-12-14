@@ -30,7 +30,7 @@ NAMES = {
     "gpu_gb": "speed/gpu_gb",
     "hours_left": "speed/hours_left",
 }
-KINDS = ("train", "val", "sample")  # the log lines that are sent
+KINDS = ("train", "val", "long", "sample")  # the log lines that are sent
 SMOOTH = 100  # steps in the smoothed training loss (stage2 design D2)
 READABLE_FROM = 500  # the readable copies leave out the steep first steps
 LATE = f"readable/from_step_{READABLE_FROM}/"
@@ -49,6 +49,8 @@ def _numbers(row: dict, smoothed: float | None = None) -> dict[str, float]:
     if row["kind"] == "val":
         numbers = {f"held_out/{source}": loss for source, loss in row["losses"].items()}
         return numbers | ({LATE + k: v for k, v in numbers.items()} if late else {})
+    if row["kind"] == "long":  # long-context checks (long-context design B6)
+        return {f"long/{name}": value for name, value in row["scores"].items()}
     if row["kind"] == "train":
         numbers = {name: row[key] for key, name in NAMES.items()}
         if smoothed is None:

@@ -1,0 +1,11 @@
+# The proving-run model with a context of 8,192 tokens, the size the DndMcpAICsharpFun app gives
+# its chat model. Same weights' shape as small.yaml, so it starts from a small.yaml checkpoint.
+# Change: openspec long-context (design D1: a larger rotary base, then continued training).
+
+vocab_size: 32768    # must match data/tokenizer
+context: 8192        # tokens the model sees at once
+layers: 14
+width: 768           # numbers carried per token between layers
+heads: 12            # attention heads; 64 numbers each
+ff_width: 2048       # inner width of each feed-forward block
+rope_theta: 500000   # base of the rotary positions: Llama 3's value for 8k (10,000 in small.yaml)

@@ -21,6 +21,7 @@ from tokenizers import Tokenizer
 from dndllm.io import file_hash
 from dndllm.model.qwen3 import Qwen3
 from dndllm.tokenizer.train import TOKENIZER_FILE, fingerprint, load_tokenizer
+from dndllm.training import long
 from dndllm.training.checkpoints import check_identity, latest, load, model_weights, save
 from dndllm.training.config import TrainConfig, TrainingError
 from dndllm.training.data import BLOCK, open_mix, spread, token_files, val_windows
@@ -88,9 +89,18 @@ def _file_hash(path: Path, field: str) -> str:
         raise TrainingError(f"{field} {path} cannot be read ({exc.strerror})") from exc
 
 
-def _start_from(run: _Run, path: Path) -> None:
-    """Take the model weights of another run's checkpoint; refuse another model or tokenizer."""
-    run.trainer.model.load_state_dict(model_weights(path, run.identity, "init_from"))
+def _start_from(run: _Run, path: Path, say: Callable[[str], None]) -> None:
+    """Take the model weights of another run's checkpoint; refuse another model shape or
+    tokenizer. Another context length or rotary base is fine (long-context design D3)."""
+    weights, old = model_weights(path, run.identity, "init_from", shape_only=True)
+    run.trainer.model.load_state_dict(weights)
+    say(f"starting from the weights of {path}")
+    new = run.trainer.model.cfg
+    if (old["context"], old["rope_theta"]) != (new.context, new.rope_theta):
+        say(
+            f"  context {old['context']:,} → {new.context:,}, "
+            f"rotary base {old['rope_theta']:,.0f} → {new.rope_theta:,.0f}"
+        )
 
 
 @contextmanager
@@ -130,11 +140,16 @@ IGNORE = -100  # a target that does not count in the loss
 HELD_SAMPLES = 4  # held-out pairs answered at every validation
 
 
-def window_losses(logits: torch.Tensor, targets: torch.Tensor) -> torch.Tensor:
-    """Each window's average loss over its counted targets (instruction-tuning design D4)."""
-    per_token = F.cross_entropy(
+def token_losses(logits: torch.Tensor, targets: torch.Tensor) -> torch.Tensor:
+    """The loss of every target, shaped as the targets; 0 where not counted."""
+    return F.cross_entropy(
         logits.flatten(0, 1), targets.flatten(), ignore_index=IGNORE, reduction="none"
     ).view(targets.shape)
+
+
+def window_losses(logits: torch.Tensor, targets: torch.Tensor) -> torch.Tensor:
+    """Each window's average loss over its counted targets (instruction-tuning design D4)."""
+    per_token = token_losses(logits, targets)
     counted = (targets != IGNORE).sum(1)  # ignored targets already have a loss of 0
     return per_token.sum(1) / counted.clamp(min=1)
 
@@ -212,6 +227,15 @@ class Trainer:
         return loss, norm
 
     @torch.no_grad()
+    def position_losses(self, windows: np.ndarray) -> torch.Tensor:
+        """The loss at each position of text windows, averaged over them; its mean is `score`."""
+        total = torch.zeros(windows.shape[1] - 1, device=self.device)
+        for x, y in self._batches(windows):
+            with self._autocast():
+                total += token_losses(self.model(x), y).sum(0)
+        return total.cpu() / len(windows)
+
+    @torch.no_grad()
     def score(self, windows: np.ndarray) -> float:
         total = 0.0
         for x, y in self._batches(windows):
@@ -256,6 +280,7 @@ class _Run:
         self.val = val_windows(cfg)
         if self.pairs:
             self.val["pairs"] = spread(self.pairs.held.windows, cfg.eval_windows)
+        self.long = long.LongChecks(cfg, tok) if long.wanted(cfg) else None
         self.identity = identity(cfg)
         self.step = self.saved_step = 0
         self.trend = Trend()
@@ -280,13 +305,29 @@ class _Run:
         self.say(f"  checkpoint saved: {path}")
 
     def validate(self, log: MetricLog) -> None:
-        losses = {source: self.trainer.score(w) for source, w in self.val.items()}
-        english = sum(share * losses[source] for source, share in self.cfg.general.items())
+        # a long run's general English is scored by position, for its quarters (one pass)
+        by_position = {
+            source: self.trainer.position_losses(self.val[source])
+            for source in (self.cfg.general if self.long and not self.trainer.masked else ())
+        }
+        losses = {
+            source: float(by_position[source].mean())
+            if source in by_position
+            else self.trainer.score(w)
+            for source, w in self.val.items()
+        }
+        english = self.cfg.english(losses)
         log.write("val", self.step, losses={"english": english, **losses})
         game = " | ".join(f"{source} {losses[source]:.3f}" for source in self.cfg.game)
         self.say(f"  held-out text: English {english:.3f} | {game}")
         if "pairs" in losses:
             self.say(f"  held-out pairs: {losses['pairs']:.3f}")
+        if self.long:
+            scores = self.long.run(self.trainer, by_position)
+            windows = {source: len(w) for source, w in self.val.items()}
+            log.write("long", self.step, scores=scores, windows=windows)
+            for line in long.shown(scores, windows, self.cfg):
+                self.say(line)
         samples = [
             {"prompt": prompt, "text": self.trainer.continued(self.tok, prompt)}
             for prompt in self.cfg.sample_prompts
@@ -417,8 +458,7 @@ def train(
                 return {"step": run.step, "finished": True}
             say(f"continuing from step {run.step:,}")
         elif cfg.init_from:
-            _start_from(run, cfg.init_from)
-            say(f"starting from the weights of {cfg.init_from}")
+            _start_from(run, cfg.init_from, say)
         del saved  # 1.5 GB
         with closing(MetricLog(cfg.run_dir / "metrics.jsonl", run.step or None)) as log:
             log.write("start", run.step, device=device, torch=torch.__version__)

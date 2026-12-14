@@ -10,7 +10,7 @@ import numpy as np
 from tokenizers import Tokenizer
 
 from dndllm.io import write_atomic
-from dndllm.model.config import NORM_EPS, ROPE_THETA
+from dndllm.model.config import NORM_EPS
 from dndllm.model.qwen3 import Qwen3
 from dndllm.tokenizer.config import SPECIAL_TOKENS
 from dndllm.tokenizer.train import TOKENIZER_FILE, load_tokenizer
@@ -44,7 +44,7 @@ def _add_layout(writer: gguf.GGUFWriter, model: Qwen3) -> None:
     writer.add_key_length(cfg.head_width)
     writer.add_value_length(cfg.head_width)
     writer.add_layer_norm_rms_eps(NORM_EPS)
-    writer.add_rope_freq_base(ROPE_THETA)
+    writer.add_rope_freq_base(cfg.rope_theta)
     writer.add_file_type(gguf.LlamaFileType.MOSTLY_F16)
 
 

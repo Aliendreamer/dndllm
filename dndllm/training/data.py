@@ -126,12 +126,13 @@ def open_mix(cfg: TrainConfig, pairs: Sequence[np.ndarray] | None = None) -> Mix
     return Mix([s for s in streams if s[1] > 0], cfg.seed)
 
 
-def val_windows(cfg: TrainConfig) -> dict[str, np.ndarray]:
-    """Per source, up to `eval_windows` windows spread evenly over its held-out text."""
+def val_windows(cfg: TrainConfig, context: int | None = None) -> dict[str, np.ndarray]:
+    """Per source, up to `eval_windows` windows of `context` tokens (the model's, by default)
+    spread evenly over its held-out text."""
     out = {}
     for source in cfg.sources:
         files = open_tokens(cfg.tokens_dir, source, "val", cfg.tokenizer_dir)
-        windows = Windows(files, cfg.model.context)
+        windows = Windows(files, cfg.model.context if context is None else context)
         if not len(windows):
             raise ConfigError(f"{source}: too little held-out text for one window")
         out[source] = spread(windows, cfg.eval_windows)

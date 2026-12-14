@@ -5,7 +5,7 @@ import pytest
 import torch
 from gguf import GGUFReader
 
-from dndllm.model.config import NORM_EPS, ROPE_THETA
+from dndllm.model.config import NORM_EPS
 from dndllm.model.export import ExportError, write_gguf
 from dndllm.model.qwen3 import Qwen3
 from tests.model_fixtures import tiny_config, tiny_tokenizer
@@ -16,7 +16,7 @@ def exported(tmp_path_factory):
     folder = tmp_path_factory.mktemp("export")
     tok = tiny_tokenizer(folder)
     torch.manual_seed(0)
-    model = Qwen3(tiny_config())
+    model = Qwen3(tiny_config(context=64, rope_theta=500000.0))
     path = folder / "m.gguf"
     write_gguf(model, folder, path)
     return model, tok, GGUFReader(path)
@@ -53,8 +53,8 @@ def test_every_weight_is_in_the_file(exported):
 
 
 def test_layout_settings(exported):
-    reader = exported[2]
-    cfg = tiny_config()
+    model, _, reader = exported
+    cfg = model.cfg
     assert _value(reader, "general.architecture") == "qwen3"
     for key, want in {
         "block_count": cfg.layers,
@@ -66,7 +66,7 @@ def test_layout_settings(exported):
         "attention.key_length": cfg.head_width,
         "attention.value_length": cfg.head_width,
         "attention.layer_norm_rms_epsilon": pytest.approx(NORM_EPS),
-        "rope.freq_base": pytest.approx(ROPE_THETA),
+        "rope.freq_base": pytest.approx(500000.0),
     }.items():
         assert _value(reader, f"qwen3.{key}") == want, key
 

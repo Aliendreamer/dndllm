@@ -12,7 +12,7 @@ import yaml
 from dndllm.config_util import ConfigError
 from dndllm.training.checkpoints import latest
 from dndllm.training.config import TrainingError, load_config, parse_config
-from dndllm.training.loop import learning_rate
+from dndllm.training.loop import learning_rate, train
 from tests.test_training_run import assert_same_result, rows, run
 from tests.training_fixtures import make_run
 
@@ -54,7 +54,7 @@ def test_another_model_shape_is_refused(tmp_path, first):
     second = _second(tmp_path, first)
     model = tmp_path / "second" / "model.yaml"
     model.write_text(yaml.safe_dump({**yaml.safe_load(model.read_text()), "width": 32}))
-    with pytest.raises(TrainingError, match="model"):
+    with pytest.raises(TrainingError, match="width"):
         run(second)
 
 
@@ -105,5 +105,51 @@ def test_moving_the_start_file_is_accepted(tmp_path, first):
     shutil.copy(start, moved)
     raw = yaml.safe_load(second.read_text())
     second.write_text(yaml.safe_dump({**raw, "init_from": str(moved)}, sort_keys=False))
+    run(second)
+    assert rows(second, "train")[-1]["step"] == load_config(second).total_steps
+
+
+def _longer(tmp_path, first, **model_changes):
+    second = _second(tmp_path, first)
+    model = tmp_path / "second" / "model.yaml"
+    model.write_text(yaml.safe_dump({**yaml.safe_load(model.read_text()), **model_changes}))
+    return second
+
+
+def test_a_longer_context_and_another_rotary_base_start_from_the_weights(tmp_path, first):
+    old = yaml.safe_load((tmp_path / "first" / "model.yaml").read_text())
+    second = _longer(tmp_path, first, context=2 * old["context"], rope_theta=5e5)
+    said: list[str] = []
+    train(load_config(second), device="cpu", say=said.append, stop_at=1)
+    report = "\n".join(said)
+    assert f"context {old['context']:,} → {2 * old['context']:,}" in report
+    assert "rotary base 10,000 → 500,000" in report
+
+
+@pytest.mark.parametrize("field", ["width", "layers", "ff_width"])
+def test_another_shape_names_the_field(tmp_path, first, field):
+    old = yaml.safe_load((tmp_path / "first" / "model.yaml").read_text())
+    second = _longer(tmp_path, first, **{field: old[field] * 2})
+    with pytest.raises(TrainingError, match=field):
+        run(second)
+
+
+def test_a_start_saved_before_the_rotary_base_setting_is_accepted(tmp_path, first):
+    """Old checkpoints hold no rope_theta: read as 10,000."""
+    second = _second(tmp_path, first)
+    start = load_config(second).init_from
+    saved = torch.load(start, weights_only=True)
+    del saved["identity"]["model"]["rope_theta"]
+    torch.save(saved, start)
+    run(second, stop_at=1)
+
+
+def test_a_run_saved_before_the_rotary_base_setting_continues(tmp_path, first):
+    second = _second(tmp_path, first)
+    run(second, stop_at=2)
+    newest = latest(load_config(second).run_dir)
+    saved = torch.load(newest, weights_only=True)
+    del saved["identity"]["model"]["rope_theta"]
+    torch.save(saved, newest)
     run(second)
     assert rows(second, "train")[-1]["step"] == load_config(second).total_steps

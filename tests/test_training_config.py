@@ -150,3 +150,10 @@ def test_with_pairs_the_result_fields_hold_the_share_and_holdout_not_the_path(tm
     fields = cfg.result_fields()
     assert fields["pairs_share"] == 0.8 and fields["pairs_holdout"] == 0.02
     assert "pairs" not in fields and "answer_tokens" not in fields
+
+
+def test_another_rotary_base_is_in_the_identity(tmp_path):
+    path = make_run(tmp_path)
+    model = tmp_path / "model.yaml"
+    model.write_text(yaml.safe_dump({**yaml.safe_load(model.read_text()), "rope_theta": 5e5}))
+    assert load_config(path).result_fields()["model"]["rope_theta"] == 5e5

@@ -13,7 +13,7 @@ import torch
 import torch.nn.functional as F
 from torch import nn
 
-from dndllm.model.config import NORM_EPS, ROPE_THETA, ModelConfig
+from dndllm.model.config import NORM_EPS, ModelConfig
 
 INIT_STD = 0.02
 
@@ -21,7 +21,7 @@ INIT_STD = 0.02
 def rotary_table(cfg: ModelConfig) -> tuple[torch.Tensor, torch.Tensor]:
     """(cos, sin) of every position's rotation angles, each (context, head width)."""
     half = torch.arange(0, cfg.head_width, 2).float() / cfg.head_width
-    angles = torch.outer(torch.arange(cfg.context).float(), ROPE_THETA**-half)
+    angles = torch.outer(torch.arange(cfg.context).float(), cfg.rope_theta**-half)
     angles = torch.cat((angles, angles), dim=-1)
     return angles.cos(), angles.sin()
 

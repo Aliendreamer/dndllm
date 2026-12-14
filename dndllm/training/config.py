@@ -73,6 +73,10 @@ class TrainConfig:
     def sources(self) -> tuple[str, ...]:
         return (*self.general, *self.game)
 
+    def english(self, losses: dict[str, Any]) -> Any:
+        """General English: the general sources' scores weighed by their shares."""
+        return sum(share * losses[source] for source, share in self.general.items())
+
     def result_fields(self) -> dict[str, Any]:
         """What decides the trained weights: not where files are, how often to save, or
         what to show."""

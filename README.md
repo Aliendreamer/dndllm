@@ -350,6 +350,33 @@ uv run dndllm train --config configs/train/instruct.yaml
   (one pass over the pairs). If the score turns up while the training loss keeps falling, the
   model is memorizing the pairs.
 
+### Long context (8,192 tokens)
+
+The app this model is meant for (DndMcpAICsharpFun, instead of Ministral) gives its chat model
+8,192 tokens: persona, tools, history, search results and the answer. The model was trained on
+2,048. This run continues the stage 2 model at 8,192 tokens with a larger rotary base (10,000 →
+500,000, `configs/model/small-8k.yaml`), mostly on whole books (the only long text) and a little
+game text. In tmux, as above:
+
+```sh
+uv run dndllm train --config configs/train/long.yaml
+```
+
+- About 2.3 hours (1,526 steps; about 12,000 tokens/s, 6.25 GB of GPU memory), into `runs/long/`.
+  The start report says `context 2,048 → 8,192, rotary base 10,000 → 500,000`.
+- At every validation (every 200 steps) it also prints, and sends to MLflow under `long/`:
+  - **English by quarter** of the 8,192-token window: the later quarters should be as low as the
+    first, or lower (the model uses the text further back).
+  - **At 2,048 tokens:** every source scored in windows of the old length, comparable source by
+    source with stage 2 at step 1,000 (fineweb_edu 3.19, cosmopedia 2.39, gutenberg 4.58, dnd
+    1.95, 5etools 2.32, cosmere 2.42): they should stay close. The English line is not comparable:
+    this run weighs the sources differently (half gutenberg, whose score is highest). The long game
+    scores come from few windows (cosmere 3, dnd 9, 5etools 19); the line says so.
+  - **Find the number:** a five-digit number hidden at 10%, 50% or 90% of a 2,000-, 4,000- or
+    8,000-token passage of a book, asked for at its end. Step 0 is the baseline (the base model
+    may not follow the pattern at all); at the end, 8,000 tokens should do about as well as 2,000.
+- A run of 2,048 tokens or less prints and logs exactly what it did before.
+
 ### Score a checkpoint (the quiz)
 
 `dndllm quiz` asks a checkpoint questions it never trained on and gives a scorecard, to choose

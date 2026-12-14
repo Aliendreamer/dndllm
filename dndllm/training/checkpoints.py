@@ -10,6 +10,7 @@ import torch
 
 from dndllm.config_util import ConfigError
 from dndllm.io import write_atomic
+from dndllm.model.config import ROPE_THETA
 from dndllm.model.qwen3 import Qwen3
 from dndllm.tokenizer.train import TOKENIZER_FILE, fingerprint
 from dndllm.training.config import TrainConfig, TrainingError, load_config
@@ -53,26 +54,44 @@ def save(run_dir: Path, step: int, state: dict, milestone_steps: int) -> Path:
 
 
 def load(path: Path) -> dict[str, Any]:
+    """A checkpoint; one saved before the rotary base was a setting gets the old base."""
     try:
-        return torch.load(path, map_location="cpu", weights_only=True)
+        saved = torch.load(path, map_location="cpu", weights_only=True)
     except Exception as exc:  # cut short or damaged: PyTorch raises many kinds
         raise TrainingError(
             f"{path} cannot be read; delete it to continue from the checkpoint before it"
         ) from exc
+    saved.get("identity", {}).get("model", {}).setdefault("rope_theta", ROPE_THETA)
+    return saved
 
 
-WEIGHTS_IDENTITY = ("model", "tokenizer")  # what must match to use a checkpoint's weights
+LENGTH_FIELDS = ("context", "rope_theta")  # model settings the weights do not depend on
 
 
-def model_weights(path: Path, ours: dict, what: str) -> dict[str, Any]:
-    """A checkpoint's model weights; refused when it was trained with another model layout or
-    tokenizer than `ours` (an identity, or just its `WEIGHTS_IDENTITY` keys)."""
+def model_weights(
+    path: Path, ours: dict, what: str, *, shape_only: bool = False
+) -> tuple[dict[str, Any], dict]:
+    """A checkpoint's model weights and model config; refused when it was trained with another
+    tokenizer or model than `ours` (an identity, or its "model" and "tokenizer"), naming what
+    differs. With `shape_only`, another context length or rotary base is accepted. The config is
+    returned so a start can report the old length (the checkpoint is read once: 1.5 GB)."""
     saved = load(path)
     theirs = saved.get("identity", {})
-    differ = [key for key in WEIGHTS_IDENTITY if theirs.get(key) != ours[key]]
+    old = theirs.get("model", {})
+    compared = [
+        {k: v for k, v in m.items() if not (shape_only and k in LENGTH_FIELDS)}
+        for m in (old, ours["model"])
+    ]
+    differ = sorted(
+        k
+        for k in compared[0].keys() | compared[1].keys()
+        if compared[0].get(k) != compared[1].get(k)
+    )
+    if theirs.get("tokenizer") != ours["tokenizer"]:
+        differ.append("tokenizer")
     if differ:
-        raise TrainingError(f"{what} {path} was trained with another {' and '.join(differ)}")
-    return saved["model"]
+        raise TrainingError(f"{what} {path} was trained with other settings: {', '.join(differ)}")
+    return saved["model"], old
 
 
 @dataclass
@@ -96,7 +115,7 @@ def run_model(checkpoint: Path, train_config: Path, device: str) -> RunModel:
         "tokenizer": fingerprint(cfg.tokenizer_dir / TOKENIZER_FILE),
     }
     model = Qwen3(cfg.model)
-    model.load_state_dict(model_weights(checkpoint, ours, "checkpoint"))
+    model.load_state_dict(model_weights(checkpoint, ours, "checkpoint")[0])
     return RunModel(model.to(device).eval(), cfg, device)
 
 
