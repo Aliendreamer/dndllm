@@ -95,6 +95,10 @@ only, besides the held-out text of each source.
 - **WHEN** the config holds out 2% of the documents
 - **THEN** 2% of the documents (rounded), the same ones in every run with the same seed and pairs file, have all their pairs scored and none trained on, whichever documents the document builds held out themselves
 
+#### Scenario: Twin pairs of other documents
+- **WHEN** a training document has a pair with the same question and answer as a held-out pair, ignoring case and spacing
+- **THEN** that pair is not trained on, and the start report gives how many pairs were left out this way
+
 #### Scenario: No held-out documents
 - **WHEN** the hold-out share and the pairs file leave no document held out
 - **THEN** the run is refused before training, naming `pairs_holdout`

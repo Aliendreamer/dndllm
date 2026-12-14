@@ -328,7 +328,10 @@ uv run dndllm train --config configs/train/instruct.yaml
 - It takes about 10 minutes (180 steps, each pair read about 3 times) and writes to
   `runs/instruct/`. Ctrl-C, continuing and MLflow work as in stage 1.
 - At the start it reports how many pairs it trains on, how many are held out (2% of the
-  documents, never trained on) and how many passes over the pairs it makes. Continuing is
+  documents, never trained on) and how many passes over the pairs it makes. A pair of another
+  document with the same question and answer as a held-out pair (the same creature in another
+  book) is not trained on either: 128 pairs on the partial pairs. `runs/instruct/` (2026-12-14)
+  was trained before that rule, on those 128 pairs too. Continuing is
   refused if the pairs file was rewritten with other pairs.
 - At every validation (every 20 steps) it scores the held-out pairs, as `held-out pairs` in the
   console and `held_out/pairs` in MLflow, counting the answers only. The held-out text scores

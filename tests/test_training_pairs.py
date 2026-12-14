@@ -123,8 +123,8 @@ def test_load_refuses_when_no_document_is_held_out(tmp_path):
 
 def test_held_out_documents_are_seeded_and_never_split(tmp_path):
     cfg = load_config(make_pairs_run(tmp_path))
-    train, held = load_pairs(cfg)
-    again_train, again_held = load_pairs(cfg)
+    train, held, _ = load_pairs(cfg)
+    again_train, again_held, _ = load_pairs(cfg)
     assert [p["id"] for p in held] == [p["id"] for p in again_held]
     assert not {p["doc_id"] for p in train} & {p["doc_id"] for p in held}
     assert len(train) + len(held) == len(default_pairs())
@@ -421,7 +421,35 @@ def test_a_conversation_exactly_one_window_long_fills_it():
 def test_no_training_pair_fitting_a_window_is_refused(tmp_path):
     cfg = load_config(make_pairs_run(tmp_path))
     tok = load_tokenizer(cfg.tokenizer_dir)
-    long_rows = [pair_row(f"d{i}", "the gold " * 20 + "?", "the gate.") for i in range(30)]
+    long_rows = [pair_row(f"d{i}", f"the gold {i} " * 20 + "?", "the gate.") for i in range(30)]
     cfg = load_config(make_pairs_run(tmp_path / "long", long_rows))
     with pytest.raises(TrainingError, match="no training pair fits a window of 65 tokens"):
         open_pairs(cfg, tok)
+
+
+# --- twins of held-out pairs (spec: Held-out pairs, Twin pairs of other documents) ---
+
+
+def test_a_twin_of_a_held_out_pair_in_another_document_is_not_trained_on(tmp_path):
+    cfg = load_config(make_pairs_run(tmp_path))
+    _, held = load_pairs(cfg)[:2]
+    twin = held[0]
+    rows = [
+        *default_pairs(),
+        pair_row("other", twin["question"].upper() + "  ", " " + twin["answer"]),  # same pair
+        pair_row("other2", twin["question"], "Something else."),  # same question, other answer
+    ]
+    cfg = load_config(make_pairs_run(tmp_path / "twins", rows))
+    train, held, twins = load_pairs(cfg)
+    assert twins == 1
+    assert "other" not in {p["doc_id"] for p in train + held}
+    assert "other2" in {p["doc_id"] for p in train}
+
+
+def test_the_start_report_counts_the_twins(tmp_path):
+    cfg = load_config(make_pairs_run(tmp_path))
+    twin = load_pairs(cfg)[1][0]
+    rows = [*default_pairs(), pair_row("other", twin["question"], twin["answer"])]
+    path = make_pairs_run(tmp_path / "twins", rows)
+    _, lines = _run(path, stop_at=1)
+    assert any("1 left out as twins of held-out pairs" in line for line in lines)

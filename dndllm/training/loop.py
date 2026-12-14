@@ -336,7 +336,8 @@ class _Run:
         self.say(
             f"pairs: {pairs.train_pairs:,} to train on in {windows:,} windows, "
             f"about {passes:.1f} passes over them; {len(pairs.held_rows):,} held out "
-            f"({held_docs:,} documents: {held}); {too_long:,} too long, left out"
+            f"({held_docs:,} documents: {held}); {pairs.twins:,} left out as twins of held-out "
+            f"pairs; {too_long:,} too long, left out"
         )
         if none:
             self.say(f"  no held-out pairs for {', '.join(none)}: no score for it")

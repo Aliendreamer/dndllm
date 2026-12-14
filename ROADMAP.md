@@ -79,9 +79,10 @@ change:
      `runs/instruct/checkpoints/step-000000180.pt` is the stage 3 model, backed up in
      `~/projects/dndllm-weights/instruct/`. Phase 5's "answers simple D&D questions coherently"
      is met for the format; exact facts are the open problem for Phases 7–8.
-   - Follow-up: 119 of the 1,214 held-out pairs have an identical question and answer in training
-     (the same entity in another book), so the held-out pairs score is slightly optimistic; drop
-     such training pairs in a later change. The full Q&A run (and the judge decision) is still to
+   - ~~Held-out twins~~ done 2026-12-14 (change `pairs-holdout-duplicates`): 119 of the 1,214
+     held-out pairs had an identical question and answer in training (the same entity in another
+     book), making the held-out score optimistic; such training pairs (128) are now left out.
+     `runs/instruct/` predates the rule. The full Q&A run (and the judge decision) is still to
      do; stage 3 then reruns on `pairs.parquet` with a config change.
    - **Next:** Phase 6 (terminal chat, Ollama export with the chat template, D&D quiz scorecard)
      or the full Q&A run; to decide.

@@ -17,6 +17,7 @@ import pyarrow.parquet as pq
 from tokenizers import Tokenizer
 
 from dndllm.documents import QUIZ, rank
+from dndllm.qa.check import normalise
 from dndllm.tokenizer.train import EOT
 from dndllm.training.config import TrainConfig, TrainingError
 from dndllm.training.samples import IM_END
@@ -76,8 +77,16 @@ def held_out_documents(seed: int, doc_ids: set[str], share: float) -> set[str]:
     return set(ranked[: round(share * len(doc_ids))])
 
 
-def load_pairs(cfg: TrainConfig) -> tuple[list[dict], list[dict]]:
-    """(training pairs, held-out pairs): whole documents are held out, chosen by the seed."""
+def _same(pair: dict) -> tuple[str, str]:
+    """What makes two pairs the same: question and answer, compared as the Q&A build compares
+    questions (normalised, case ignored)."""
+    return normalise(pair["question"]).lower(), normalise(pair["answer"]).lower()
+
+
+def load_pairs(cfg: TrainConfig) -> tuple[list[dict], list[dict], int]:
+    """(training pairs, held-out pairs, training pairs left out as twins of held-out ones): whole
+    documents are held out, chosen by the seed; a pair of another document with the same question
+    and answer as a held-out pair (the same entity in another book) is not trained on either."""
     path = cfg.pairs
     try:
         rows = pq.read_table(path, columns=COLUMNS).to_pylist()
@@ -92,10 +101,13 @@ def load_pairs(cfg: TrainConfig) -> tuple[list[dict], list[dict]]:
         raise TrainingError(
             f"pairs_holdout {cfg.pairs_holdout} holds out no document of {path}; raise it"
         )
-    train = [row for row in rows if row["doc_id"] not in held]
+    held_rows = [row for row in rows if row["doc_id"] in held]
+    twins = {_same(row) for row in held_rows}
+    others = [row for row in rows if row["doc_id"] not in held]
+    train = [row for row in others if _same(row) not in twins]
     if not train:
         raise TrainingError(f"pairs {path} has no training pairs left after the hold-out")
-    return train, [row for row in rows if row["doc_id"] in held]
+    return train, held_rows, len(others) - len(train)
 
 
 @dataclass(frozen=True)
@@ -142,6 +154,7 @@ class Pairs:
     held: Packed  # the held-out conversations, scored at every validation
     held_rows: list[dict]  # the held-out pairs in a seeded order; the answer samples take the first
     train_pairs: int
+    twins: int  # training pairs left out: the same question and answer as a held-out pair
     held_by_system: dict[str, int]  # held-out pairs of every system in the file; may be 0
 
     @property
@@ -150,7 +163,7 @@ class Pairs:
 
 
 def open_pairs(cfg: TrainConfig, tok: Tokenizer) -> Pairs:
-    train_rows, held_rows = load_pairs(cfg)
+    train_rows, held_rows, twins = load_pairs(cfg)
     eos, context = tok.token_to_id(EOT), cfg.model.context
     order = np.random.default_rng(cfg.seed).permutation(len(held_rows))
     held_rows = [held_rows[int(i)] for i in order]
@@ -171,5 +184,6 @@ def open_pairs(cfg: TrainConfig, tok: Tokenizer) -> Pairs:
         held=packed["held-out"],
         held_rows=held_rows,
         train_pairs=len(train_rows),
+        twins=twins,
         held_by_system={system: held[system] for system in systems},
     )
