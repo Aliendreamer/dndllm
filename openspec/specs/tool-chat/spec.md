@@ -10,7 +10,8 @@ ones, and check the trained model on held-out ones.
 ### Requirement: Recording relay
 The relay SHALL pass every request and response between the app and Ollama through unchanged,
 streamed responses included, and SHALL record each chat call: the request as sent and the reply
-assembled from the stream. Other calls SHALL pass through unrecorded.
+assembled from the stream. The app's other calls (embeddings, model list, version) SHALL pass
+through unrecorded, and any other call SHALL be refused without reaching Ollama.
 
 #### Scenario: Chat call recorded
 - **WHEN** the app sends a streamed chat request through the relay
@@ -19,6 +20,10 @@ assembled from the stream. Other calls SHALL pass through unrecorded.
 #### Scenario: Embedding call passes
 - **WHEN** the app sends an embedding request through the relay
 - **THEN** it reaches Ollama and its response reaches the app, and nothing is recorded
+
+#### Scenario: Call the app does not make
+- **WHEN** something asks the relay to delete or pull a model
+- **THEN** it is refused and Ollama never sees it
 
 #### Scenario: Ollama unreachable
 - **WHEN** Ollama cannot be reached

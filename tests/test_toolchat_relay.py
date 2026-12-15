@@ -45,9 +45,9 @@ class FakeOllama(BaseHTTPRequestHandler):
     def do_GET(self):
         self._reply(200, b'{"version":"1"}')
 
-    def do_HEAD(self):
-        self.send_response(204)
-        self.end_headers()
+    def do_DELETE(self):
+        self.seen.append((self.path, b""))
+        self._reply(200, b"{}")
 
     def do_POST(self):
         body = self.rfile.read(int(self.headers["Content-Length"]))
@@ -188,9 +188,25 @@ def test_a_recording_that_fails_does_not_spoil_the_reply(relay, tmp_path, capsys
     assert "not recorded" in capsys.readouterr().err
 
 
-def test_a_reply_without_a_body_leaves_the_connection_usable(relay):
+@pytest.mark.parametrize(
+    "method,path",
+    [
+        ("DELETE", "/api/delete"),
+        ("POST", "/api/pull"),
+        ("POST", "/api/create"),
+        ("GET", "/api/chat"),
+        ("POST", "/api/chat/../delete"),
+        ("GET", "http://elsewhere/api/version"),
+    ],
+)
+def test_only_the_calls_of_the_app_pass(relay, method, path):
+    """Any container of this machine can reach the relay: it must not open all of Ollama."""
     conn = http.client.HTTPConnection("127.0.0.1", relay, timeout=10)
-    conn.request("HEAD", "/api/version")
-    assert conn.getresponse().read() == b""
-    conn.request("GET", "/api/version")
-    assert conn.getresponse().read() == b'{"version":"1"}'
+    conn.request(method, path, b"{}" if method != "GET" else None)
+    assert conn.getresponse().status in (403, 501)
+    assert FakeOllama.seen == []
+
+
+def test_the_models_can_be_listed(relay):
+    """The app's health check."""
+    assert send(relay, "/api/tags")[0] == 200

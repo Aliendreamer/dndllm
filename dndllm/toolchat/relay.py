@@ -16,6 +16,9 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 CHAT = "/api/chat"
+# All the app asks of Ollama. Any container of this machine can reach the relay, so nothing else
+# passes: no pulling, creating or deleting of models.
+ALLOWED = {("POST", CHAT), ("POST", "/api/embed"), ("GET", "/api/tags"), ("GET", "/api/version")}
 WHERE = "/__relay"  # answered by the relay itself: the folder it records in
 TIMEOUT = 900  # seconds without a byte from Ollama; loading a model and a long prompt take a while
 PIECE = 1 << 16
@@ -85,6 +88,10 @@ class _Handler(BaseHTTPRequestHandler):
         if self.path == WHERE:
             self._own(200, "text/plain", str(self.recorder.folder.resolve()))
             return
+        if (self.command, self.path) not in ALLOWED:
+            self.close_connection = True  # its body is not read
+            self._own(403, "application/json", '{"error": "relay: not a call of the app"}')
+            return
         body = self._body()
         conn = HTTPConnection(*self.upstream, timeout=TIMEOUT)
         try:
@@ -106,7 +113,7 @@ class _Handler(BaseHTTPRequestHandler):
 
     def _answer(self, body: bytes, reply: HTTPResponse) -> None:
         record = self.command == "POST" and self.path == CHAT and reply.status == 200
-        empty = self.command == "HEAD" or reply.status in (204, 304)
+        empty = reply.status in (204, 304)
         sized = empty or reply.getheader("Content-Length") is not None
         self.send_response_only(reply.status, reply.reason)
         for name, value in reply.getheaders():
@@ -143,7 +150,7 @@ class _Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
-    do_GET = do_POST = do_HEAD = do_DELETE = do_PUT = _pass
+    do_GET = do_POST = do_DELETE = _pass
 
 
 def make_relay(host: str, port: int, ollama: str, folder: Path) -> ThreadingHTTPServer:
