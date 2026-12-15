@@ -8,9 +8,11 @@ from __future__ import annotations
 
 import json
 import threading
+import time
 from collections import deque
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
+from pathlib import Path
 from typing import Any
 
 from dndllm.io import write_json
@@ -30,7 +32,7 @@ NAMES = {
     "gpu_gb": "speed/gpu_gb",
     "hours_left": "speed/hours_left",
 }
-KINDS = ("train", "val", "long", "sample")  # the log lines that are sent
+KINDS = ("train", "val", "long", "toolchat", "sample")  # the log lines that are sent
 SMOOTH = 100  # steps in the smoothed training loss (stage2 design D2)
 READABLE_FROM = 500  # the readable copies leave out the steep first steps
 LATE = f"readable/from_step_{READABLE_FROM}/"
@@ -43,14 +45,48 @@ def connect(uri: str) -> Any:
     return MlflowClient(uri)
 
 
+def send_scores(
+    uri: str,
+    experiment: str,
+    run_name: str,
+    *,
+    params: dict[str, object],
+    scores: dict[str, float],
+    report: Path,
+    say: Callable[[str], None],
+) -> None:
+    """One finished MLflow run with a scored checkpoint's numbers and its report file. MLflow down:
+    one warning, for the report file has it all."""
+    try:
+        from mlflow.entities import Metric, Param
+
+        client = connect(uri)
+        found = client.get_experiment_by_name(experiment)
+        experiment_id = found.experiment_id if found else client.create_experiment(experiment)
+        run_id = client.create_run(experiment_id, run_name=run_name).info.run_id
+        now = round(time.time() * 1000)
+        client.log_batch(
+            run_id,
+            metrics=[Metric(k, v, now, 0) for k, v in scores.items()],
+            params=[Param(k, str(v)) for k, v in params.items()],
+        )
+        client.log_text(run_id, report.read_text(), "report.json")
+        client.set_terminated(run_id, "FINISHED")
+        say(f"MLflow: run {run_name} in {experiment}")
+    except Exception as exc:  # noqa: BLE001 - MLflow trouble never loses the score
+        say(
+            f"MLflow could not be reached ({type(exc).__name__}: {exc}); the report file has it all"
+        )
+
+
 def _numbers(row: dict, smoothed: float | None = None) -> dict[str, float]:
     """A row's MLflow numbers; `smoothed`: a train row's average loss over the last steps."""
     late = row["step"] >= READABLE_FROM
     if row["kind"] == "val":
         numbers = {f"held_out/{source}": loss for source, loss in row["losses"].items()}
         return numbers | ({LATE + k: v for k, v in numbers.items()} if late else {})
-    if row["kind"] == "long":  # long-context checks (long-context design B6)
-        return {f"long/{name}": value for name, value in row["scores"].items()}
+    if row["kind"] in ("long", "toolchat"):  # checks with scores of their own (B6, D8)
+        return {f"{row['kind']}/{name}": value for name, value in row["scores"].items()}
     if row["kind"] == "train":
         numbers = {name: row[key] for key, name in NAMES.items()}
         if smoothed is None:

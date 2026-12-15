@@ -1,0 +1,63 @@
+# The second set of questions: for the app's other tools, and more names that do not exist
+# (tool-calls design B15). Written after the batches of questions.yaml, which names this file.
+# Rules, crafting and list questions pass only when the right tool was used.
+
+rules: data/toolchat/rules.yaml  # our questions with facts from the rule texts; encrypted
+rule_tools: [ask_rules, search_dnd]
+
+wordings:
+  rarity:                        # crafting a magic item; {rarity} comes with a or an
+    - "How long does it take to craft {rarity} magic item, and what does it cost?"
+    - "What does it cost to make {rarity} magic item, and how much time does it need?"
+  price:                         # crafting something worth {price} gold pieces
+    - "We want to craft something nonmagical that sells for {price} gp. How long does that take and what do the materials cost?"
+    - "What are the crafting time and material cost of a nonmagical item worth {price} gp?"
+  item:                          # the app must look the price up first; {name} comes with a or an
+    - "How long would it take to craft {name}, and what do the materials cost?"
+    - "What would the materials for crafting {name} cost, and how much time does the work need?"
+  spells:                        # {spells}: "level 9 spells" or "cantrips"
+    - "List all the {spells} a {class} can learn."
+    - "Which {spells} are on the {class} spell list?"
+  monsters:
+    - "List all monsters of challenge rating {cr}."
+    - "Which monsters have a challenge rating of {cr}?"
+
+# gold pieces; multiples of 50, so that both editions' rules give whole weeks and days
+prices: [50, 150, 250, 300, 350, 450, 600, 750, 800, 1200, 1500, 2000, 2500, 4000, 5000]
+items:
+  - phb14.item.spyglass
+  - phb14.item.carriage
+  - phb14.item.chariot
+  - phb14.item.keelboat
+  - phb14.item.longship
+  - phb14.item.magnifying-glass
+  - phb14.item.rowboat
+  - phb14.item.warship
+  - phb24.item.airship
+  - phb24.item.alchemist-s-fire
+  - phb24.item.carriage
+  - phb24.item.galley
+  - phb24.item.longship
+  - phb24.item.magnifying-glass
+  - phb24.item.spyglass
+
+lists: 30                        # two of three about spells, the others about monsters
+
+made_up:                         # kind of fact (worded in questions.yaml) → names nobody has
+  ac: [Hollowmere Stalkhound, Vexbriar Matron, Tarnished Oathwight, Skitterfane Queen, Boghollow Hexer]
+  hp: [Umbral Kilnkeeper, Riftgnaw Behemoth, Sablequill Harpooner, Crag Lanternjaw, Weeping Tollman]
+  cr: [Duskwarren Alpha, Glimmergut Ooze, Barrowmint Duchess, Ninefold Magistrate, Thistlemaw]
+  size: [Ochre Windreaver, Palegrin Sower, Stonebarrow Widow]
+  type: [Cobalt Mournling, Vaultborn Gleaner, Siltspine Oracle]
+  speed: [Emberfoot Strider, Gallowmarsh Drake, Rimeclaw Prowler]
+  str: [Furnace Yoketender, Bramblehide Ox]
+  alignment: [Choir of Splinters, Hushed Usurer]
+  level: [Yorvick's Borrowed Minute, Crown of Wet Ash, Lullaby of Rust, Sevenfold Doorway, Candlewright's Rebuke]
+  school: [Mirrorwound, Parliament of Crows, Oathsalt Circle, Talveth's Patient Knot]
+  time: [Hearthless Summons, Grasp of the Drowned Bell, Inkblood Testament]
+  range: [Copperleaf Volley, Skyhook of Ansibren, Needlefrost Arc]
+  duration: [Veil of Borrowed Faces, Saltglass Ward, Moth-Eaten Majesty]
+  rarity: [Compass of Unkept Promises, Brineforged Halberd, Mantle of the Last Ferryman, Thimble of Echoing Steps, Crookshaft Wand]
+  value: [Dwarven Steamkettle, Gnomish Rainclock, Elven Moonladder]
+  prerequisite: [Lantern Duelist, Stormbound Scholar, Pit-Trained Juggler]
+  skillProficiencies: [Bellfounder's Apprentice, Salt Road Smuggler, Plague Orphan]

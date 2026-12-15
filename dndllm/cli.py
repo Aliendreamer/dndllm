@@ -387,6 +387,65 @@ def _quiz(args: argparse.Namespace) -> int:
     return 0
 
 
+def _toolchat_relay(args: argparse.Namespace) -> int:
+    """Record what the app and Ollama say to each other (spec tool-chat: Recording relay)."""
+    from dndllm.toolchat.relay import make_relay
+
+    host, _, port = args.listen.rpartition(":")
+    if not host or not port.isdigit():
+        return _fail(f"--listen must be ADDRESS:PORT, got {args.listen!r}", "nothing was started")
+    try:
+        relay = make_relay(host, int(port), args.to, args.out)
+    except (OSError, ValueError) as exc:
+        return _fail(str(exc), "is the port free, and the address one of this machine?")
+    print(f"relay: {args.listen} → {args.to}, chat calls recorded in {args.out}; Ctrl-C stops it")
+    try:
+        relay.serve_forever()
+    except KeyboardInterrupt:
+        print("relay stopped")
+    finally:
+        relay.server_close()
+    return 0
+
+
+def _toolchat_data(args: argparse.Namespace) -> int:
+    """Write the question batches, or build the conversations from what was recorded."""
+    from dndllm.toolchat.build import BuildError, build
+    from dndllm.toolchat.config import load_config
+    from dndllm.toolchat.questions import QuestionsError, write_questions
+
+    cfg = _load_config(load_config, args.config)
+    if isinstance(cfg, int):
+        return cfg
+    work = write_questions if args.toolchat_command == "questions" else build
+    try:
+        work(cfg, say=print)
+    except (QuestionsError, BuildError, OSError) as exc:
+        return _fail(str(exc), "files already there are untouched")
+    return 0
+
+
+def _toolchat_check(args: argparse.Namespace) -> int:
+    """Score a checkpoint's tool calls and answers (spec tool-chat: Held-out tool check)."""
+    import torch
+
+    from dndllm.toolchat.check import run_check
+    from dndllm.training.config import TrainingError
+
+    if args.device == "cuda" and not torch.cuda.is_available():
+        print(f"FAIL  {NO_GPU_HINT}")
+        return 1
+    try:
+        run_check(args.checkpoint, args.config, device=args.device, say=print)
+    except torch.OutOfMemoryError:
+        return _fail("the GPU ran out of memory", "close what uses the GPU, or use --device cpu")
+    except TrainingError as exc:
+        return _fail(str(exc), "nothing was scored")
+    except KeyboardInterrupt:
+        return _fail("stopped", "nothing was saved; run it again")
+    return 0
+
+
 def _train(args: argparse.Namespace) -> int:
     import torch
 
@@ -561,6 +620,28 @@ def build_parser() -> argparse.ArgumentParser:
     quiz.add_argument("--limit", type=_positive_int, default=None, help="a sample of N quiz pairs")
     quiz.add_argument("--device", choices=["cuda", "cpu"], default="cuda")
     quiz.set_defaults(handler=_quiz)
+
+    chat = sub.add_parser("toolchat", help="tool conversations: record, build, check")
+    chat_sub = chat.add_subparsers(dest="toolchat_command", metavar="<action>", required=True)
+    relay = chat_sub.add_parser("relay", help="pass the app's calls to Ollama and record them")
+    relay.add_argument("--to", required=True, help="Ollama's address, http://<host>:11434")
+    relay.add_argument(
+        "--listen", default="172.17.0.1:11435", help="where containers reach it (Docker's bridge)"
+    )
+    relay.add_argument("--out", default="data/toolchat/raw", help="folder of the recordings")
+    relay.set_defaults(handler=_toolchat_relay)
+    for name, what in (
+        ("questions", "write the question batches"),
+        ("build", "recordings and reports → training conversations"),
+    ):
+        action = chat_sub.add_parser(name, help=what)
+        action.add_argument("--config", default="configs/toolchat/questions.yaml")
+        action.set_defaults(handler=_toolchat_data)
+    chat_check = chat_sub.add_parser("check", help="score a checkpoint's tool calls and answers")
+    chat_check.add_argument("checkpoint", help="a checkpoint, runs/<run>/checkpoints/step-*.pt")
+    chat_check.add_argument("--config", required=True, help="the training config of its run")
+    chat_check.add_argument("--device", choices=["cuda", "cpu"], default="cuda")
+    chat_check.set_defaults(handler=_toolchat_check)
 
     train = sub.add_parser("train", help="train the model, or continue a stopped run")
     train.add_argument("--config", required=True, help="training config (configs/train/*.yaml)")

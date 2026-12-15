@@ -13,6 +13,7 @@ from dndllm.config_util import (
     check_keys,
     fraction,
     load_yaml,
+    share,
     text_field,
     whole,
 )
@@ -56,6 +57,9 @@ class TrainConfig:
     pairs_holdout: float = 0.02
     sample_questions: tuple[tuple[str, str, str], ...] = ()  # (system, edition, question)
     answer_tokens: int = 40
+    # Tool conversations (tool-calls design D7): the file, and its share of the windows
+    toolchat: Path | None = None
+    toolchat_share: float = 0.0
 
     @property
     def step_windows(self) -> int:
@@ -73,17 +77,24 @@ class TrainConfig:
     def sources(self) -> tuple[str, ...]:
         return (*self.general, *self.game)
 
+    @property
+    def masked(self) -> bool:
+        """Whether some windows hold conversations, of which only a part counts in the loss."""
+        return self.pairs is not None or self.toolchat is not None
+
     def english(self, losses: dict[str, Any]) -> Any:
         """General English: the general sources' scores weighed by their shares."""
-        return sum(share * losses[source] for source, share in self.general.items())
+        return sum(part * losses[source] for source, part in self.general.items())
 
     def result_fields(self) -> dict[str, Any]:
         """What decides the trained weights: not where files are, how often to save, or
         what to show."""
         values = asdict(self)
-        # init_from and pairs: their files' hashes are used instead
-        for name in FOLDERS + INTERVALS + SHOWN + ("init_from", "pairs"):
+        # init_from, pairs and toolchat: their files' hashes are used instead
+        for name in FOLDERS + INTERVALS + SHOWN + ("init_from", "pairs", "toolchat"):
             del values[name]
+        if self.toolchat is None:
+            del values["toolchat_share"]
         if self.pairs is None:  # a run without pairs keeps the identity it had before them
             for name in PAIRS_FIELDS:
                 values.pop(name, None)  # the shown ones are gone already
@@ -119,11 +130,11 @@ def _model(raw: dict) -> ModelConfig:
 def _general(value: Any) -> dict[str, float]:
     if (
         not isinstance(value, dict)
-        or not all(_number(share) and share > 0 for share in value.values())
+        or not all(_number(part) and part > 0 for part in value.values())
         or abs(sum(value.values()) - 1) > SHARE_TOLERANCE
     ):
         raise ConfigError(f"general must map sources to shares that add up to 1, got {value!r}")
-    return {str(source): float(share) for source, share in value.items()}
+    return {str(source): float(part) for source, part in value.items()}
 
 
 def _game(value: Any, general: dict[str, float]) -> tuple[str, ...]:
@@ -157,6 +168,18 @@ def _questions(value: Any) -> tuple[tuple[str, str, str], ...]:
     return tuple(tuple(q[k].strip() for k in QUESTION_KEYS) for q in value)
 
 
+def _toolchat(raw: dict) -> dict[str, Any]:
+    """The tool conversations settings; none of them without a conversations file."""
+    if "toolchat" not in raw:
+        if "toolchat_share" in raw:
+            raise ConfigError("toolchat_share needs a conversations file (toolchat: …)")
+        return {}
+    return {
+        "toolchat": Path(text_field(raw, "toolchat", "config")),
+        "toolchat_share": share(raw, "toolchat_share"),
+    }
+
+
 def _pairs(raw: dict) -> dict[str, Any]:
     """The pairs settings; none of them without a pairs file."""
     if "pairs" not in raw:
@@ -164,9 +187,6 @@ def _pairs(raw: dict) -> dict[str, Any]:
         if given:
             raise ConfigError(f"{', '.join(given)} need a pairs file (pairs: …)")
         return {}
-    share = raw.get("pairs_share")
-    if not _number(share) or not 0 < share <= 1:
-        raise ConfigError(f"pairs_share must be a number over 0, at most 1, got {share!r}")
     defaults = {
         "pairs_holdout": TrainConfig.pairs_holdout,
         "answer_tokens": TrainConfig.answer_tokens,
@@ -174,7 +194,7 @@ def _pairs(raw: dict) -> dict[str, Any]:
     }
     return {
         "pairs": Path(text_field(raw, "pairs", "config")),
-        "pairs_share": float(share),
+        "pairs_share": share(raw, "pairs_share"),
         "pairs_holdout": fraction(defaults, "pairs_holdout"),
         "sample_questions": _questions(raw.get("sample_questions", [])),
         "answer_tokens": whole(defaults, "answer_tokens", 1),
@@ -209,7 +229,13 @@ def parse_config(raw: Any) -> TrainConfig:
         mlflow_experiment=mlflow_experiment,
         init_from=Path(text_field(raw, "init_from", "config")) if "init_from" in raw else None,
         **_pairs(raw),
+        **_toolchat(raw),
     )
+    if cfg.pairs_share + cfg.toolchat_share > 1 + SHARE_TOLERANCE:
+        raise ConfigError(
+            f"pairs_share {cfg.pairs_share} and toolchat_share {cfg.toolchat_share} "
+            "add up to more than 1"
+        )
     if cfg.total_steps < 1:
         raise ConfigError(f"total_tokens must be at least one step's {cfg.step_tokens:,} tokens")
     if cfg.warmup_steps >= cfg.total_steps:

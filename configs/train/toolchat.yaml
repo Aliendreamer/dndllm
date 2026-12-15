@@ -1,0 +1,51 @@
+# Tool calls and answering from results, learned from Ministral's conversations in the
+# DndMcpAICsharpFun app. Step 2 of 3 toward the model in the app (long context, this, the app).
+#   uv run dndllm toolchat build
+#   uv run dndllm train --config configs/train/toolchat.yaml
+# Change: openspec tool-calls. Half of every step's windows are tool conversations (the model
+# learns its own turns: the calls and the answers), 30% the stage 3 question-answer pairs, 20%
+# ordinary text.
+# 552 conversations to train on fill 500 windows; 4 a step make 500 steps about 4 passes over them.
+
+model: configs/model/small-8k.yaml
+run_dir: runs/toolchat            # checkpoints and metrics.jsonl (git-ignored)
+tokens_dir: data/tokens
+tokenizer_dir: data/tokenizer
+init_from: runs/long/checkpoints/step-000001526.pt   # the long-context model; weights only
+
+toolchat: data/toolchat/conversations.parquet
+toolchat_share: 0.5               # of each step's windows
+pairs: data/qa/pairs-partial.parquet
+pairs_share: 0.3
+# seed and pairs_holdout decide the held-out documents: the same as in
+# configs/toolchat/questions.yaml (pairs_seed, pairs_holdout), or the run is refused
+pairs_holdout: 0.02
+seed: 1234
+
+total_tokens: 32_768_000          # 500 steps of 65,536 tokens
+
+batch_size: 1                     # one window of 8,192 tokens at a time
+accumulate: 8
+
+lr: 0.0001
+warmup_steps: 50
+
+general:
+  fineweb_edu: 0.6
+  cosmopedia: 0.2
+  gutenberg: 0.2                  # the long-context checks are cut from it
+game: [dnd, dnd_5etools, cosmere]
+game_share: 0.6                   # of the 20% text
+
+checkpoint_minutes: 15
+milestone_steps: 125              # one pass: pick the best by the held-out tool check
+eval_steps: 125
+eval_windows: 32
+
+answer_tokens: 40
+sample_questions:
+  - {system: "D&D 5e", edition: "2024", question: "What is the Armor Class of Owlbear?"}
+  - {system: "D&D 5e", edition: "2024", question: "How tough is an owlbear to hit?"}
+
+mlflow_tracking_uri: http://mlflow.pcc.localhost
+mlflow_experiment: dndllm

@@ -377,6 +377,80 @@ uv run dndllm train --config configs/train/long.yaml
     may not follow the pattern at all); at the end, 8,000 tokens should do about as well as 2,000.
 - A run of 2,048 tokens or less prints and logs exactly what it did before.
 
+### Tool conversations (learn from Ministral in the app)
+
+To replace Ministral in DndMcpAICsharpFun, the model must choose the app's search tools and answer
+from what they return. It learns that from recorded conversations: the app answers our own
+questions with Ministral as always, while a small relay between the app and Ollama writes down
+what Ministral saw and said. The app's code and its 124 eval questions are never touched or read.
+
+**1. Write the questions** (seconds; 14 batches of 50):
+
+```sh
+uv run dndllm toolchat questions      # → data/toolchat/questions/, settings in configs/toolchat/questions.yaml
+```
+
+They ask for facts of our template pairs in several wordings, only from books the app holds; 5%
+are about made-up names. 10% come from the documents stage 3 holds out and are only for scoring.
+
+Batches 11 to 14 (`configs/toolchat/extra.yaml`) are for the app's other tools: 60 rules questions
+(`data/toolchat/rules.yaml`, our own, every fact checked against the rule text), 50 about crafting
+(worked out from the published rules), 30 lists, and 60 more made-up names. Rules, crafting and
+list questions count only when Ministral used the right tool. 10% of each kind are held out.
+
+**2. Record** (8 to 10 minutes of GPU per batch). In one tmux window the relay, with Ollama's
+current address (`docker inspect personalcommandcenter-ollama-1 | grep IPAddress`):
+
+```sh
+uv run dndllm toolchat relay --to http://172.18.0.12:11434
+```
+
+In another, point the app at the relay and ask the questions:
+
+```sh
+cd ../DndMcpAICsharpFun
+docker compose -f docker-compose.yml -f ../dndllm/configs/toolchat/app-override.yml up -d app
+cd ../dndllm
+scripts/toolchat-record.sh 1          # one batch; without the 1, every batch left
+```
+
+Ctrl-C stops it; the same command goes on with the first batch that has no report. It refuses to
+start without the relay, or when the app does not use it. **When done, put the app back** (without
+the relay it has no chat and no search), then stop the relay:
+
+```sh
+cd ../DndMcpAICsharpFun && docker compose -f docker-compose.yml up -d app
+```
+
+**3. Build the conversations** (seconds):
+
+```sh
+uv run dndllm toolchat build          # → data/toolchat/conversations.parquet
+```
+
+Only questions Ministral answered correctly from the tools' results are kept. The report says how
+many passed, also per kind of question, and how long they are: go on after batch 1 only when at least 80% fit 8,192 tokens.
+
+**4. Train and check:**
+
+```sh
+uv run dndllm train --config configs/train/toolchat.yaml
+uv run dndllm toolchat check runs/toolchat/checkpoints/step-<n>.pt --config configs/train/toolchat.yaml
+```
+
+Set `total_tokens` first, so that the start report says about 4 passes over the tool
+conversations. Each validation asks 12 held-out conversations (1 to 3 minutes), the check asks all
+of them. Three scores, also in MLflow under `toolchat/`:
+
+- **tool call:** the model's first turn is a tool call that parses;
+- **same tool:** it names the tool the recorded conversation called first;
+- **answer:** given the recorded tool results, its answer states every expected fact.
+
+The check also shows the last two for each tool: most questions need `search_entities`, so only
+those lines say whether the model really chooses.
+
+Everything in `data/toolchat/` holds book text and is committed only encrypted.
+
 ### Score a checkpoint (the quiz)
 
 `dndllm quiz` asks a checkpoint questions it never trained on and gives a scorecard, to choose

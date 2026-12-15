@@ -1,0 +1,178 @@
+# Questions we put to the DndMcpAICsharpFun app (Ministral answers) to record tool conversations.
+#   uv run dndllm toolchat questions     # writes <folder>/questions/batch-NNN.json
+#   uv run dndllm toolchat build         # recordings + reports → <folder>/conversations.parquet
+# Change: openspec tool-calls. Never the app's own 124 eval questions: its case files are not read.
+
+folder: data/toolchat            # questions/, raw/ (the relay's), reports/, conversations.parquet
+pairs: data/qa/pairs-partial.parquet        # template pairs with expected facts; no quiz pairs
+app_documents: data/dnd/documents.parquet   # from the app's own books: only these are asked about
+other_documents: [data/dnd_5etools/documents.parquet]   # more names; a made-up one is in neither
+tokenizer_dir: data/tokenizer
+context: 8192                    # a longer conversation is left out
+
+extra: configs/toolchat/extra.yaml   # rules, crafting, lists, more made-up names
+
+seed: 1234
+batches: 10
+batch_size: 50
+held_out_share: 0.1              # of the questions: only for scoring
+made_up_share: 0.05              # about things that do not exist
+# Stage 3's hold-out (configs/train/*.yaml: seed, pairs_holdout). Held-out questions come from
+# exactly those documents; training checks that the two agree.
+pairs_seed: 1234
+pairs_holdout: 0.02
+
+# The app assumes the 2014 rules unless the question names an edition, so 2024 facts always do.
+name_2014_share: 0.25            # of the 2014 questions name their edition too
+edition_wordings:
+  - "{question} (I use the {edition} rules.)"
+  - "{edition} rules: {question}"
+  - "We play with the {edition} rules. {question}"
+  - "{question} {edition} edition, please."
+
+# Every lookup and search tool of the app (Features/Mcp/DndMcpTools.cs, CompanionToolset.cs): a
+# question passes whichever of them found the fact.
+expected_tools:
+  - search_dnd
+  - search_entities
+  - get_entity
+  - list_entities
+  - search_lore
+  - ask_rules
+  - ask_setting_lore
+
+wordings:                        # fact → ways to ask; {name} is the monster, spell, item, …
+  ac:
+    - "What is the Armor Class of {name}?"
+    - "What's the AC of {name}?"
+    - "My party is fighting {name}, how hard is it to hit?"
+    - "What do I need to roll to hit {name}?"
+  hp:
+    - "How many hit points does {name} have?"
+    - "How much HP does {name} have on average?"
+    - "We're up against {name}. How much damage can it take?"
+  cr:
+    - "What is the challenge rating of {name}?"
+    - "What CR is {name}?"
+    - "I want to throw {name} at my players. How dangerous is it, what CR?"
+  size:
+    - "What size is {name}?"
+    - "How big is {name}, which size category?"
+    - "I need a token for {name}. What size is it?"
+  type:
+    - "What type of creature is {name}?"
+    - "Is {name} a beast, a fiend, or what kind of creature?"
+    - "My ranger wants to know: what creature type is {name}?"
+  alignment:
+    - "What alignment does {name} have?"
+    - "Good or evil: what is the alignment of {name}?"
+  speed:
+    - "How fast is {name}?"
+    - "What is the speed of {name}?"
+    - "We're running from {name}. How far can it move each round?"
+  str:
+    - "What is the Strength score of {name}?"
+    - "How strong is {name}? Give me its Strength score."
+  dex:
+    - "What is the Dexterity score of {name}?"
+    - "What Dex does {name} have?"
+  con:
+    - "What is the Constitution score of {name}?"
+    - "What Con does {name} have?"
+  int:
+    - "How smart is {name}? What's its Intelligence score?"
+    - "What is the Intelligence score of {name}?"
+  wis:
+    - "What is the Wisdom score of {name}?"
+    - "What Wisdom does {name} have?"
+  cha:
+    - "What is the Charisma score of {name}?"
+    - "What Charisma does {name} have?"
+  level:
+    - "What level is the spell {name}?"
+    - "What spell slot do I need at least to cast {name}?"
+    - "Which spell level is {name}?"
+  school:
+    - "What school of magic is the spell {name}?"
+    - "My wizard found {name}. Which school does the spell belong to?"
+  time:
+    - "What is the casting time of {name}?"
+    - "How long does it take to cast {name}?"
+    - "Can I cast {name} on my turn, what's the casting time?"
+  range:
+    - "What is the range of the spell {name}?"
+    - "How far away can the target of {name} be?"
+  duration:
+    - "How long does the spell {name} last?"
+    - "What is the duration of {name}?"
+  classes:
+    - "Which classes can cast {name}?"
+    - "Who gets the spell {name} on their spell list?"
+  rarity:
+    - "What rarity is {name}?"
+    - "How rare is the magic item {name}?"
+    - "We found {name} in a dragon's hoard. How rare is that?"
+  value:
+    - "How much does {name} cost?"
+    - "I want to buy {name}. What's the price?"
+  weight:
+    - "How much does {name} weigh?"
+    - "What is the weight of {name}?"
+  dmg1:
+    - "What damage does {name} do?"
+    - "Which damage die do I roll for {name}?"
+  dmgType:
+    - "What type of damage does {name} deal?"
+    - "Is {name} slashing, piercing or bludgeoning?"
+  prerequisite:
+    - "What is the prerequisite for the feat {name}?"
+    - "What do I need before I can take {name}?"
+  skillProficiencies:
+    - "Which skills does the {name} background give?"
+    - "My character's background is {name}. What skill proficiencies does it give me?"
+  domains:
+    - "Which domains does the god {name} have?"
+    - "My cleric follows {name}. Which domains fit?"
+
+# Things that do not exist, per fact asked about; a good answer says it was not found.
+made_up:
+  ac: [Gloomspire Ravager, Thornback Wyrdling, Ashmaw Colossus, Velkynar Stalker]
+  hp: [Murkfen Broodlord, Cindervane Harrower, Pale Hollow Sentinel, Brasswing Ogrekin]
+  cr: [Quillshade Devourer, Ironroot Basilord, Frostgnash Reaver]
+  speed: [Saltmire Lurcher, Dreadquill Courser]
+  level: [Orvane's Lantern Cage, Whispering Geode, Tidecaller's Reprisal, Ember Lattice]
+  school: [Nethral's Silent Bloom, Glass Horizon, Marrowlight]
+  range: [Skarn's Hooked Comet, Veil of Nine Moths]
+  rarity: [Sash of the Amber Tollkeeper, Orrery of Lost Tides, Gauntlets of Verdigris Oath]
+
+not_found:                       # any one of these in the answer (the app's matching rule)
+  - "not found"
+  - "no results"
+  - "no result"
+  - "no information"
+  - "no entry"
+  - "no record"
+  - "no mention"
+  - "no match"
+  - "no such"
+  - "no official"
+  - "not an official"
+  - "not listed"
+  - "not included"
+  - "not available"
+  - "couldn't find"
+  - "could not find"
+  - "can't find"
+  - "cannot find"
+  - "didn't find"
+  - "did not find"
+  - "unable to find"
+  - "doesn't exist"
+  - "does not exist"
+  - "doesn't appear"
+  - "does not appear"
+  - "don't appear"
+  - "isn't in"
+  - "is not in"
+  - "don't have"
+  - "do not have"

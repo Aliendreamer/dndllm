@@ -10,6 +10,7 @@
 !/data/dnd_5etools/
 !/data/cosmere/
 !/data/qa/
+!/data/toolchat/
 !/data/tokenizer/
 /data/cosmere/extract/
 /runs/
@@ -28,6 +29,7 @@
 !/data/dnd_5etools/*.parquet
 !/data/cosmere/*.parquet
 !/data/qa/*.parquet
+!/data/toolchat/*.parquet
 
 # --- Experiment logs ---
 wandb/

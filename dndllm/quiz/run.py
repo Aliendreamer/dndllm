@@ -29,7 +29,7 @@ from dndllm.training.checkpoints import RunModel, run_model
 from dndllm.training.config import TrainingError
 from dndllm.training.pairs import prompt_text
 from dndllm.training.samples import answer, answer_precision
-from dndllm.training.tracking import connect
+from dndllm.training.tracking import send_scores
 
 Say = Callable[[str], None]
 PROGRESS = 250  # questions between progress lines
@@ -113,41 +113,28 @@ def scorecard(report: dict) -> list[str]:
 
 
 def _send(cfg: QuizConfig, report: dict, run_name: str, path: Path, say: Say) -> None:
-    """One MLflow run per scored checkpoint; MLflow down → one warning, the quiz still finishes."""
     if not cfg.mlflow_tracking_uri:
         return
-    try:
-        from mlflow.entities import Metric, Param
-
-        client = connect(cfg.mlflow_tracking_uri)
-        found = client.get_experiment_by_name(cfg.mlflow_experiment)
-        experiment = (
-            found.experiment_id if found else client.create_experiment(cfg.mlflow_experiment)
-        )
-        run_id = client.create_run(experiment, run_name=run_name).info.run_id
-        params = {
-            k: str(report[k])
-            for k in (
-                "checkpoint",
-                "checkpoint_sha256",
-                "train_config",
-                "quiz_file",
-                "sample",
-                "answer_tokens",
-                "case_answer_tokens",
-            )
-        }
-        params |= {f"sha256/{name}": sha for name, sha in report["hashes"].items()}
-        now = int(time.time() * 1000)
-        metrics = [Metric(k, v, now, 0) for k, v in report["scores"].items()]
-        client.log_batch(run_id, metrics=metrics, params=[Param(k, v) for k, v in params.items()])
-        client.log_text(run_id, path.read_text(), "report.json")
-        client.set_terminated(run_id, "FINISHED")
-        say(f"MLflow: run {run_name} in {cfg.mlflow_experiment}")
-    except Exception as exc:  # noqa: BLE001 - MLflow trouble never loses the score
-        say(
-            f"MLflow could not be reached ({type(exc).__name__}: {exc}); the report file has it all"
-        )
+    kept = (
+        "checkpoint",
+        "checkpoint_sha256",
+        "train_config",
+        "quiz_file",
+        "sample",
+        "answer_tokens",
+        "case_answer_tokens",
+    )
+    params = {k: report[k] for k in kept}
+    params |= {f"sha256/{name}": sha for name, sha in report["hashes"].items()}
+    send_scores(
+        cfg.mlflow_tracking_uri,
+        cfg.mlflow_experiment,
+        run_name,
+        params=params,
+        scores=report["scores"],
+        report=path,
+        say=say,
+    )
 
 
 def run_quiz(

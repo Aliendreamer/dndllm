@@ -108,6 +108,12 @@ change:
     2. **Tool calls and answering from results:** trained on conversations recorded from the app
        with Ministral (our own questions, never the eval cases), Qwen3 `<tool_call>` format,
        many wordings per question; "not in the results" when it is not.
+       Built in change `tool-calls` (README, Tool conversations): question batches, a recording relay,
+       conversations, training input, held-out check.
+       Done 2026-12-15 (700 questions, 614 conversations, 500 steps): valid tool call 100%, same
+       tool 90%, answer 79% on 62 held-out conversations. Not good enough for the app yet: rules
+       1 of 6, made-up names 1 of 4, and it searches entities for almost everything. Next: more
+       questions for those, and a stricter answer score.
     3. **Into the app:** Ollama template with tools; the app's ModelEval with `CHAT_MODEL=dndllm`.
 7. ~~**Readable MLflow charts**~~ done (in change `stage2-domain-training`): MLflow also gets a
    `readable/` group of curves that leave out the first ~500 steps (loss smoothed over ~100

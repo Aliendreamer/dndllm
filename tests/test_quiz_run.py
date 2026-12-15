@@ -8,6 +8,7 @@ import yaml
 from dndllm.quiz import run as quiz_run
 from dndllm.quiz.config import load_config as load_quiz_config
 from dndllm.quiz.questions import QuizError
+from dndllm.training import tracking
 from dndllm.training.config import load_config as load_train_config
 from dndllm.training.loop import train
 from tests.test_quiz import quiz_row, write_quiz_setup
@@ -100,7 +101,7 @@ def test_another_model_layout_is_refused(tmp_path, trained):
 
 def test_each_checkpoint_is_one_mlflow_run_with_the_same_metrics(tmp_path, trained, monkeypatch):
     server = FakeMlflow()
-    monkeypatch.setattr(quiz_run, "connect", lambda uri: server)
+    monkeypatch.setattr(tracking, "connect", lambda uri: server)
     mlflow = {"mlflow_tracking_uri": "http://mlflow.test", "mlflow_experiment": "dndllm-quiz"}
     for checkpoint in trained[1][-2:]:
         _quiz(tmp_path / checkpoint.stem, trained, checkpoint=checkpoint, config=mlflow)
@@ -116,7 +117,7 @@ def test_each_checkpoint_is_one_mlflow_run_with_the_same_metrics(tmp_path, train
 def test_mlflow_down_warns_once_and_still_writes_the_report(tmp_path, trained, monkeypatch):
     server = FakeMlflow()
     server.down = True
-    monkeypatch.setattr(quiz_run, "connect", lambda uri: server)
+    monkeypatch.setattr(tracking, "connect", lambda uri: server)
     mlflow = {"mlflow_tracking_uri": "http://mlflow.test", "mlflow_experiment": "dndllm-quiz"}
     report, lines = _quiz(tmp_path, trained, config=mlflow)
     assert sum("MLflow" in line for line in lines) == 1

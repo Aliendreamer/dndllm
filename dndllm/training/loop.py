@@ -21,6 +21,7 @@ from tokenizers import Tokenizer
 from dndllm.io import file_hash
 from dndllm.model.qwen3 import Qwen3
 from dndllm.tokenizer.train import TOKENIZER_FILE, fingerprint, load_tokenizer
+from dndllm.toolchat.check import AT_VALIDATION, check, model_reply, sample, shown
 from dndllm.training import long
 from dndllm.training.checkpoints import check_identity, latest, load, model_weights, save
 from dndllm.training.config import TrainConfig, TrainingError
@@ -28,6 +29,7 @@ from dndllm.training.data import BLOCK, open_mix, spread, token_files, val_windo
 from dndllm.training.metrics import MetricLog
 from dndllm.training.pairs import ID_BITS, NOT_COUNTED, Pairs, open_pairs, prompt_text, system_line
 from dndllm.training.samples import answer, answer_precision, continue_text
+from dndllm.training.toolchat import ToolChats, open_toolchat
 from dndllm.training.tracking import catch_up, followed
 
 FINAL_LR = 0.1  # share of the peak learning rate left at the end
@@ -73,6 +75,7 @@ def identity(cfg: TrainConfig) -> dict:
     hashed = {
         "starting checkpoint": ("init_from", cfg.init_from),
         "pairs file": ("pairs", cfg.pairs),
+        "toolchat file": ("toolchat", cfg.toolchat),
     }
     return {
         **cfg.result_fields(),
@@ -181,7 +184,7 @@ class Trainer:
         )
         # With pairs, every window weighs the same and only counted tokens count in it; without,
         # the loss is the plain mean, as before pairs existed (instruction-tuning design D4).
-        self.masked = cfg.pairs is not None
+        self.masked = cfg.masked
         self._loss = self._window_loss_sum if self.masked else self._mean_loss
         # validation uses the plain one: its odd batch sizes would each be compiled again
         self._train_loss = torch.compile(self._loss) if use_compile else self._loss
@@ -276,10 +279,20 @@ class _Run:
     ) -> None:
         self.cfg, self.trainer, self.tok, self.say = cfg, trainer, tok, say
         self.pairs: Pairs | None = open_pairs(cfg, tok) if cfg.pairs else None
-        self.mix = open_mix(cfg, self.pairs.train.windows if self.pairs else None)
+        self.toolchat: ToolChats | None = None
+        if cfg.toolchat:
+            held = {row["doc_id"] for row in self.pairs.held_rows} if self.pairs else None
+            self.toolchat = open_toolchat(cfg, tok, held)
+        self.mix = open_mix(
+            cfg,
+            self.pairs.train.windows if self.pairs else None,
+            self.toolchat.train.windows if self.toolchat else None,
+        )
         self.val = val_windows(cfg)
         if self.pairs:
             self.val["pairs"] = spread(self.pairs.held.windows, cfg.eval_windows)
+        if self.toolchat:
+            self.val["toolchat"] = spread(self.toolchat.held.windows, cfg.eval_windows)
         self.long = long.LongChecks(cfg, tok) if long.wanted(cfg) else None
         self.identity = identity(cfg)
         self.step = self.saved_step = 0
@@ -322,6 +335,12 @@ class _Run:
         self.say(f"  held-out text: English {english:.3f} | {game}")
         if "pairs" in losses:
             self.say(f"  held-out pairs: {losses['pairs']:.3f}")
+        if self.toolchat:
+            self.say(f"  tool conversations, held-out loss: {losses['toolchat']:.3f}")
+            reply = model_reply(self.trainer.model, self.tok, self.trainer.device)
+            checked = check(reply, self.tok, sample(self.toolchat.held_rows, AT_VALIDATION))
+            log.write("toolchat", self.step, scores=checked.scores, conversations=checked.rows)
+            self.say(shown(checked))
         if self.long:
             scores = self.long.run(self.trainer, by_position)
             windows = {source: len(w) for source, w in self.val.items()}
@@ -352,14 +371,30 @@ class _Run:
             self.say(f"  [{sample['prompt']}]{sample['text']}{hint}")
         return out
 
+    def _passes(self, stream: str, windows: int) -> float:
+        """How often the run reads each of a stream's windows."""
+        per_block = next(s.per_block for s in self.mix.streams if s.name == stream)
+        return self.cfg.total_steps * self.cfg.step_windows * per_block / BLOCK / windows
+
+    def report_toolchat(self) -> None:
+        chats = self.toolchat
+        if not chats:
+            return
+        windows = len(chats.train.windows)
+        self.say(
+            f"tool conversations: {chats.train_count:,} to train on in {windows:,} windows, "
+            f"about {self._passes('toolchat', windows):.1f} passes over them; "
+            f"{len(chats.held_rows):,} held out; "
+            f"{chats.train.too_long + chats.held.too_long:,} too long, left out"
+        )
+
     def report_pairs(self) -> None:
         """What a run with pairs trains on and holds out (spec: Packed conversations)."""
-        pairs, cfg = self.pairs, self.cfg
+        pairs = self.pairs
         if not pairs:
             return
-        per_block = next(s.per_block for s in self.mix.streams if s.name == "pairs")
         windows = len(pairs.train.windows)
-        passes = cfg.total_steps * cfg.step_windows * per_block / BLOCK / windows
+        passes = self._passes("pairs", windows)
         held_docs = len({row["doc_id"] for row in pairs.held_rows})
         too_long = pairs.train.too_long + pairs.held.too_long
         none = [system for system, n in pairs.held_by_system.items() if not n]
@@ -449,6 +484,7 @@ def train(
         saved = load(path) if path else None
         run = _Run(cfg, Trainer(cfg, device, use_compile), tok, say)
         run.report_pairs()
+        run.report_toolchat()
         if saved:
             check_identity(saved["identity"], run.identity)
             run.restore(saved)

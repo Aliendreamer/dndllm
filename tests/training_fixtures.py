@@ -30,21 +30,24 @@ def write_tokens(folder: Path, source: str, split: str, ids: np.ndarray) -> dict
     return {"name": name, "split": split, "docs": 1, "tokens": len(ids), "input": {"sha1": name}}
 
 
-def make_run(root: Path, **changes) -> Path:
-    """Everything a tiny run needs, under `root`; returns the train config's path."""
+def make_run(
+    root: Path, *, context: int = CONTEXT, train_tokens: int = 0, val_tokens: int = 100, **changes
+) -> Path:
+    """Everything a tiny run needs, under `root`; returns the train config's path.
+    `train_tokens`: for every source, instead of `TRAIN_TOKENS`."""
     tiny_tokenizer(root / "tokenizer")
     rng = np.random.default_rng(0)
     for source, count in TRAIN_TOKENS.items():
         # only 20 different ids, so that the loss falls quickly
         files = [
             write_tokens(root / "tokens", source, split, rng.integers(0, 20, n))
-            for split, n in (("train", count), ("val", 100))
+            for split, n in (("train", train_tokens or count), ("val", val_tokens))
         ]
         fp = fingerprint(root / "tokenizer" / "tokenizer.json")
         write_json(
             root / "tokens" / source / "index.json", {"tokenizer_fingerprint": fp, "files": files}
         )
-    (root / "model.yaml").write_text(yaml.safe_dump(MODEL))
+    (root / "model.yaml").write_text(yaml.safe_dump({**MODEL, "context": context}))
     raw = raw_config(root)
     raw.update(changes)
     path = root / "train.yaml"
@@ -131,6 +134,4 @@ def make_pairs_run(root: Path, rows: list[dict] | None = None, **changes) -> Pat
         pairs_holdout=0.1,
         total_tokens=12 * 4 * PAIRS_CONTEXT,  # 12 steps
     )
-    path = make_run(root, **{**settings, **changes})
-    (root / "model.yaml").write_text(yaml.safe_dump({**MODEL, "context": PAIRS_CONTEXT}))
-    return path
+    return make_run(root, context=PAIRS_CONTEXT, **{**settings, **changes})

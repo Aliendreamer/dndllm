@@ -11,7 +11,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from dndllm.config_util import ConfigError
+from dndllm.config_util import SHARE_TOLERANCE, ConfigError
 from dndllm.tokens.build import open_tokens
 from dndllm.tokens.index import read_index
 from dndllm.training.config import TrainConfig
@@ -103,8 +103,12 @@ class Mix:
         return np.stack([self._window(i) for i in range(start, start + count)])
 
 
-def open_mix(cfg: TrainConfig, pairs: Sequence[np.ndarray] | None = None) -> Mix:
-    """The training mix; with `pairs` (packed conversations) they take `pairs_share` of the
+def open_mix(
+    cfg: TrainConfig,
+    pairs: Sequence[np.ndarray] | None = None,
+    toolchat: Sequence[np.ndarray] | None = None,
+) -> Mix:
+    """The training mix; `pairs` and `toolchat` (packed conversations) take their shares of the
     windows and the text the rest, split between general and game text as without them."""
 
     def windows(*sources: str) -> Windows:
@@ -115,15 +119,22 @@ def open_mix(cfg: TrainConfig, pairs: Sequence[np.ndarray] | None = None) -> Mix
         ]
         return Windows(files, cfg.model.context)
 
-    text = 1 - cfg.pairs_share if pairs is not None else 1.0
+    packed = [
+        (name, share, windows_)
+        for name, share, windows_ in (
+            ("pairs", cfg.pairs_share, pairs),
+            ("toolchat", cfg.toolchat_share, toolchat),
+        )
+        if windows_ is not None
+    ]
+    text = max(0.0, 1 - sum(share for _, share, _ in packed))
     streams: list[tuple[str, float, Sequence[np.ndarray]]] = [
         (source, text * share * (1 - cfg.game_share), windows(source))
         for source, share in cfg.general.items()
     ]
     streams.append(("game", text * cfg.game_share, windows(*cfg.game)))
-    if pairs is not None:
-        streams.append(("pairs", cfg.pairs_share, pairs))
-    return Mix([s for s in streams if s[1] > 0], cfg.seed)
+    streams += packed
+    return Mix([s for s in streams if s[1] > SHARE_TOLERANCE], cfg.seed)
 
 
 def val_windows(cfg: TrainConfig, context: int | None = None) -> dict[str, np.ndarray]:

@@ -5,5 +5,6 @@ data/dnd/** filter=git-crypt diff=git-crypt
 data/dnd_5etools/** filter=git-crypt diff=git-crypt
 data/cosmere/** filter=git-crypt diff=git-crypt
 data/qa/** filter=git-crypt diff=git-crypt
+data/toolchat/** filter=git-crypt diff=git-crypt
 data/tokenizer/** filter=git-crypt diff=git-crypt
 .gitattributes !filter !diff

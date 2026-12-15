@@ -55,6 +55,16 @@ def fraction(raw: dict, key: str) -> float:
     return float(value)
 
 
+def share(raw: dict, key: str, *, zero: bool = False) -> float:
+    """A share of a whole, at most 1; 0 only when `zero` says so."""
+    value = raw.get(key)
+    number = isinstance(value, int | float) and not isinstance(value, bool)
+    if not number or not 0 <= value <= 1 or (value == 0 and not zero):
+        bounds = "from 0 to 1" if zero else "over 0, at most 1"
+        raise ConfigError(f"{key} must be a number {bounds}, got {value!r}")
+    return float(value)
+
+
 def load_yaml(path: Path | str) -> Any:
     try:
         return yaml.safe_load(Path(path).read_text())

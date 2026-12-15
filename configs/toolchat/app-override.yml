@@ -1,0 +1,12 @@
+# Only while recording: the DndMcpAICsharpFun app talks to Ollama through our relay, which passes
+# every call on unchanged. Its own files are not touched. From ../DndMcpAICsharpFun:
+#   on:   docker compose -f docker-compose.yml -f ../dndllm/configs/toolchat/app-override.yml up -d app
+#   off:  docker compose -f docker-compose.yml up -d app
+# Start the relay first (uv run dndllm toolchat relay --to http://<Ollama>:11434): without it the
+# app has no chat and no search.
+services:
+  app:
+    environment:
+      - Ollama__BaseUrl=http://dndllm-relay:11435
+    extra_hosts:
+      - "dndllm-relay:host-gateway"

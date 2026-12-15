@@ -47,6 +47,11 @@ def answer_precision(device: str) -> torch.autocast:
     return torch.autocast(device, dtype=torch.bfloat16, enabled=device == "cuda")
 
 
+def end_ids(tok: Tokenizer) -> set[int]:
+    """The markers an answer ends at: end of turn, end of text."""
+    return {tok.token_to_id(IM_END), tok.token_to_id(EOT)}
+
+
 @torch.no_grad()
 def answer(
     model: Callable[[torch.Tensor], torch.Tensor],
@@ -59,7 +64,7 @@ def answer(
     """The model's answer to a chat prompt: always its likeliest next token, up to `tokens`, ending
     at the end-of-turn or end-of-text marker (instruction-tuning design D8)."""
     ids = tok.encode(prompt, add_special_tokens=False).ids
-    start, ends = len(ids), {tok.token_to_id(IM_END), tok.token_to_id(EOT)}
+    start, ends = len(ids), end_ids(tok)
     for _ in range(tokens):
         token = int(model(torch.tensor([ids[-context:]], device=device))[0, -1].argmax())
         if token in ends:

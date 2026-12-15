@@ -6,7 +6,7 @@ import yaml
 
 from dndllm.config_util import ConfigError
 from dndllm.model.config import NORM_EPS, ROPE_THETA, load_config, parse_config
-from dndllm.model.qwen3 import Qwen3, greedy
+from dndllm.model.qwen3 import Qwen3, greedy, greedy_cached
 from tests.model_fixtures import tiny_config
 
 RAW = dict(vocab_size=300, context=32, layers=2, width=32, heads=4, ff_width=48)
@@ -131,3 +131,29 @@ def test_greedy_extends_until_the_limit_or_the_stop_token():
     with torch.no_grad():
         assert out[0] == model(torch.tensor([[5, 6, 7]]))[0, -1].argmax().item()
     assert greedy(model, [5, 6, 7], 4, stop=out[0]) == []
+
+
+@pytest.mark.parametrize("length", [1, 7, 20])
+def test_cached_greedy_gives_the_same_tokens_as_reading_everything_again(length):
+    torch.manual_seed(3)
+    model = Qwen3(tiny_config()).eval()
+    ids = torch.randint(0, 300, (length,)).tolist()
+    slow = greedy(model, ids, 12)
+    assert greedy_cached(model, ids, 12) == slow
+    assert greedy_cached(model, ids, 12, {slow[3]}) == slow[: slow.index(slow[3])]
+
+
+def test_cached_scores_match_the_full_read():
+    torch.manual_seed(3)
+    model = Qwen3(tiny_config()).eval()
+    ids = torch.randint(0, 300, (1, 16))
+    cache = model.new_cache()
+    with torch.no_grad():
+        parts = [model(ids[:, :9], cache), model(ids[:, 9:10], cache), model(ids[:, 10:11], cache)]
+        full = model(ids[:, :11])
+    torch.testing.assert_close(torch.cat(parts, dim=1), full, atol=1e-4, rtol=1e-4)
+
+
+def test_cached_greedy_stops_at_the_end_of_the_context():
+    model = Qwen3(tiny_config()).eval()
+    assert len(greedy_cached(model, [5] * 30, 10)) == 3  # context 32: positions 30 and 31 are read
