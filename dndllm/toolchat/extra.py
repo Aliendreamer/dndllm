@@ -1,9 +1,10 @@
-"""The second set of questions: the app's other tools, and more made-up names (design B15).
+"""More sets of questions: the app's other tools, made-up names (tool-calls design B15), and
+look-alikes that need different tools (tool-choice design C6).
 
 Rules questions are our own, each fact checked against the rule text. Crafting answers are worked
 out from the published rules, lists from the facts of our pairs. Each kind names the tool that
-must be used. A case's `group` says which kind it is; `docId` is empty: no question here belongs
-to the documents instruction tuning holds out.
+must be used. A case's `group` says which kind it is, its `category` what it asks for; `docId` is
+empty: no question here belongs to the documents instruction tuning holds out.
 """
 
 from __future__ import annotations
@@ -11,12 +12,13 @@ from __future__ import annotations
 import re
 from collections import Counter, defaultdict
 from collections.abc import Callable, Iterable
-from dataclasses import dataclass, fields
-from itertools import chain
+from dataclasses import dataclass, field, fields
+from itertools import chain, cycle, zip_longest
 from pathlib import Path
 
-from dndllm.config_util import ConfigError, check_keys, load_yaml, whole
+from dndllm.config_util import ConfigError, check_keys, fraction, load_yaml, whole
 from dndllm.fact_match import all_match
+from dndllm.toolchat.score import ENTITY_TOOLS, FITTING
 
 GOLD = re.compile(r"([\d,]+) gp")
 # workweeks (Xanathar's Guide) and days (2024 Dungeon Master's Guide) and gold pieces
@@ -27,12 +29,12 @@ MAGIC = {
     "very rare": (25, 125, 20000),
     "legendary": (50, 250, 100000),
 }
+# the setting that asks for a kind of question → its wordings and what each must hold
 WORDINGS = {
-    "rarity": ("{rarity}",),
-    "price": ("{price}",),
-    "item": ("{name}",),
-    "spells": ("{spells}", "{class}"),
-    "monsters": ("{cr}",),
+    "prices": {"rarity": ("{rarity}",), "price": ("{price}",)},
+    "items": {"item": ("{name}",)},
+    "lists": {"spells": ("{spells}", "{class}"), "monsters": ("{cr}",)},
+    "shop_items": {"shop": ("{name}",), "craft": ("{name}", "{price}")},
 }
 LIST_PARTS = 3  # an answer must hold a name from each of so many parts of the list
 LIST_MOST = 20  # names; a longer list is cut off by the tool or the answer
@@ -43,14 +45,35 @@ class ExtraError(RuntimeError):
 
 
 @dataclass(frozen=True)
+class Things:
+    """One sort of thing to invent names for."""
+
+    fields: tuple[str, ...]  # the facts asked about
+    patterns: tuple[str, ...]  # "{first} {last}", "Adult {first} Dragon"
+    first: tuple[str, ...]
+    last: tuple[str, ...]
+
+
+@dataclass(frozen=True)
 class ExtraConfig:
-    rules: Path
-    rule_tools: tuple[str, ...]
+    """One more set of questions; a kind that is not set is not asked."""
+
     wordings: dict[str, tuple[str, ...]]
-    prices: tuple[int, ...]
-    items: tuple[str, ...]
-    lists: int
-    made_up: dict[str, tuple[str, ...]]
+    held_out_share: float | None = None  # None: as the first set
+    rules: Path | None = None
+    rule_tools: tuple[str, ...] = ()
+    prices: tuple[int, ...] = ()
+    items: tuple[str, ...] = ()
+    lists: int = 0
+    made_up: dict[str, tuple[str, ...]] = field(default_factory=dict)
+    invented: int = 0  # made-up names put together from `things`
+    things: tuple[Things, ...] = ()
+    shop_items: tuple[str, ...] = ()
+    look_alikes: Path | None = None
+
+    @property
+    def made_up_fields(self) -> set[str]:
+        return {*self.made_up, *(f for things in self.things for f in things.fields)}
 
 
 def load_extra(path: Path, texts: Callable, kinds: Callable) -> ExtraConfig:
@@ -58,26 +81,45 @@ def load_extra(path: Path, texts: Callable, kinds: Callable) -> ExtraConfig:
     raw = load_yaml(path)
     if not isinstance(raw, dict):
         raise ConfigError(f"{path}: expected a mapping")
-    check_keys(raw, {f.name for f in fields(ExtraConfig)}, str(path))
-    wordings = kinds(raw, "wordings")
-    if set(wordings) != set(WORDINGS):
-        raise ConfigError(f"{path}: wordings must be for {', '.join(WORDINGS)}")
-    for kind, holds in WORDINGS.items():
+    check_keys(raw, {f.name for f in fields(ExtraConfig)} - {"things"}, str(path))
+    needed = {k: h for name, some in WORDINGS.items() if name in raw for k, h in some.items()}
+    wordings = kinds(raw, "wordings") if needed or "wordings" in raw else {}
+    if set(wordings) != set(needed):
+        raise ConfigError(f"{path}: wordings must be for {', '.join(needed) or 'nothing'}")
+    for kind, holds in needed.items():
         texts(list(wordings[kind]), f"wordings.{kind}", holds)
-    prices = raw["prices"]
+    prices = raw.get("prices", [])
     if not isinstance(prices, list) or not all(
         isinstance(p, int) and p > 0 and p % 50 == 0 for p in prices
     ):
         raise ConfigError(f"{path}: prices must be multiples of 50, got {prices!r}")
+    files = {name: Path(raw[name]) for name in ("rules", "look_alikes") if name in raw}
+    lists = {name: texts(raw[name], name) for name in ("items", "shop_items") if name in raw}
     return ExtraConfig(
-        rules=Path(raw["rules"]),
-        rule_tools=texts(raw["rule_tools"], "rule_tools"),
         wordings=wordings,
+        held_out_share=fraction(raw, "held_out_share") if "held_out_share" in raw else None,
+        rule_tools=texts(raw.get("rule_tools"), "rule_tools") if files else (),
         prices=tuple(prices),
-        items=texts(raw["items"], "items"),
-        lists=whole(raw, "lists", 1),
-        made_up=kinds(raw, "made_up"),
+        lists=whole(raw, "lists", 1) if "lists" in raw else 0,
+        made_up=kinds(raw, "made_up") if "made_up" in raw else {},
+        **files,
+        **lists,
+        **(_invented(raw["invented"], texts) if "invented" in raw else {}),
     )
+
+
+def _invented(raw: dict, texts: Callable) -> dict:
+    if not isinstance(raw, dict) or not isinstance(raw.get("things"), dict) or not raw["things"]:
+        raise ConfigError(f"invented must have a count and things, got {raw!r}")
+    check_keys(raw, {"count", "things"}, "invented")
+    parts = [f.name for f in fields(Things)]
+    return {
+        "invented": whole(raw, "count", 1),
+        "things": tuple(
+            Things(**{part: texts(things.get(part), f"invented.{name}.{part}") for part in parts})
+            for name, things in raw["things"].items()
+        ),
+    }
 
 
 def _slug(*parts: object) -> str:
@@ -98,20 +140,40 @@ def _time(year: str, weeks: int, days: int) -> list[str]:
     return said if year == "2024" else said + _number(weeks, "workweek", "week", "work-week")
 
 
+def _craft(year: str, price: int) -> tuple[int, list[str]]:
+    """Gold and time to craft something nonmagical of this price; a workweek is five days."""
+    return price // 2, _time(year, price // 50, price // 10)
+
+
 class ExtraWriter:
     """Words the extra questions with the writer of the first set, so no prompt comes twice."""
 
-    def __init__(self, writer, extra: ExtraConfig, docs: dict[str, dict], rows: list[dict]):
+    def __init__(
+        self, writer, extra: ExtraConfig, docs: dict[str, dict], rows: list[dict], held: set[str]
+    ):
         self.writer, self.extra, self.docs, self.rows = writer, extra, docs, rows
+        self.facts = {(r["doc_id"], r["field"]): r for r in rows if r["expected"]}
+        self.held = held  # documents the pairs hold out
+        # nor the same thing in another book: its facts are the held-out ones
+        self.held_names = {writer.names[doc].lower() for doc in held if doc in writer.names}
         self.holds: dict[str, str] = {}  # case id → what is held out together; "" never is
 
     def _case(
-        self, group: str, id: str, prompt: str, tools: Iterable[str], answer: list[list[str]],
-        *, tool: list[list[str]] | None, evidence: Iterable[str] = (), hold: str | None = None,
+        self,
+        group: str,
+        id: str,
+        prompt: str,
+        tools: Iterable[str],
+        answer: list[list[str]],
+        *,
+        tool: list[list[str]] | None,
+        evidence: Iterable[str] = (),
+        hold: str | None = None,
+        asks: str | None = None,
     ) -> dict:
         case = self.writer.case(
             f"tx.{group}.{id}",
-            group,
+            asks or group,
             prompt,
             expectedTools=list(tools),
             toolDataFacts=tool and [{"variants": v} for v in tool],
@@ -131,43 +193,47 @@ class ExtraWriter:
         self.writer.prompts.add(prompt)
         return prompt
 
+    def _rule(self, rule: dict, group: str, id: str, hold: str) -> dict:
+        doc = self.docs.get(rule["doc"])
+        if doc is None or doc["holdout"] != "train":
+            raise ExtraError(f"{rule['doc']} is in no document we may train on")
+        facts, said = (
+            [[str(v) for v in fact] for fact in rule.get(key, rule["facts"])]
+            for key in ("facts", "answer")
+        )
+        if wrong := [f for f in facts if not all_match([f], doc["text"])]:
+            raise ExtraError(f"{rule['doc']} does not say {wrong[0]}")
+        if given := [f for f in said if all_match([f], rule["ask"])]:
+            raise ExtraError(f"{rule['doc']}: the question already says {given[0]}")
+        return self._case(
+            group, id, self._ask(rule["ask"], doc["edition"]), self.extra.rule_tools, said,
+            tool=facts, evidence=[rule["doc"]], hold=hold, asks="rules",
+        )  # fmt: skip
+
     def rules(self) -> list[dict]:
-        out = []
-        for rule in load_yaml(self.extra.rules):
-            doc = self.docs.get(rule["doc"])
-            if doc is None or doc["holdout"] != "train":
-                raise ExtraError(f"{rule['doc']} is in no document we may train on")
-            facts, said = (
-                [[str(v) for v in fact] for fact in rule.get(key, rule["facts"])]
-                for key in ("facts", "answer")
-            )
-            if wrong := [f for f in facts if not all_match([f], doc["text"])]:
-                raise ExtraError(f"{rule['doc']} does not say {wrong[0]}")
-            if given := [f for f in said if all_match([f], rule["ask"])]:
-                raise ExtraError(f"{rule['doc']}: the question already says {given[0]}")
-            out.append(
-                self._case(
-                    "rules", rule["doc"], self._ask(rule["ask"], doc["edition"]),
-                    self.extra.rule_tools, said, tool=facts, evidence=[rule["doc"]],
-                    hold=rule["topic"],
-                )
-            )
-        return out
+        rules = load_yaml(self.extra.rules) if self.extra.rules else []
+        return [self._rule(r, "rules", self._rule_id(r["doc"]), r["topic"]) for r in rules]
+
+    def _rule_id(self, doc: str) -> str:
+        """The document; a later question about the same one gets a number."""
+        count = self.writer.asked_rules[doc] = self.writer.asked_rules.get(doc, 0) + 1
+        return doc if count == 1 else f"{doc}.{count}"
+
+    def _crafting(
+        self, group: str, id: str, question: str, year: str, gold: int, time: list[str], **more
+    ) -> dict:
+        return self._case(
+            group, id, self._ask(question, year), FITTING["crafting"],
+            [_number(gold, "gp", "gold"), time], tool=[[str(gold)]], asks="crafting", **more,
+        )  # fmt: skip
 
     def crafting(self) -> list[dict]:
         out = []
 
         def add(id, question, year, gold, time, **more):
-            answer = [_number(gold, "gp", "gold"), time]
-            more["tool"] = [[str(gold)]]
-            prompt = self._ask(question, year)
-            out.append(self._case("crafting", id, prompt, ["calculate_crafting"], answer, **more))
+            out.append(self._crafting("crafting", id, question, year, gold, time, **more))
 
-        def craft(id, question, year, price, **more):
-            time = _time(year, price // 50, price // 10)  # a workweek is five days
-            add(id, question, year, price // 2, time, **more)
-
-        for rarity, (weeks, days, gold) in MAGIC.items():
+        for rarity, (weeks, days, gold) in MAGIC.items() if self.extra.prices else ():
             for year in ("2014", "2024"):
                 time = _time(year, weeks, weeks * 5 if year == "2014" else days)
                 for i, wording in enumerate(self.extra.wordings["rarity"]):
@@ -176,23 +242,69 @@ class ExtraWriter:
         for i, price in enumerate(self.extra.prices):
             year = ("2014", "2024")[i % 2]
             wording = self.writer.one_of(self.extra.wordings["price"])
-            craft(_slug(price, year), wording.replace("{price}", str(price)), year, price)
-        values = {
-            r["doc_id"]: (r["expected"][0][0], r["edition"])
-            for r in self.rows
-            if r["field"] == "value"
-        }
+            question = wording.replace("{price}", str(price))
+            add(_slug(price, year), question, year, *_craft(year, price))
         for doc in self.extra.items:
-            value, year = values.get(doc, ("", ""))
-            price = GOLD.fullmatch(value)
-            if doc not in self.docs or price is None:
-                raise ExtraError(f"items: no price in gold pieces for {doc}")
+            _, year, price = self._price(doc)
             name = self.docs[doc]["name"]
             wording = self.writer.one_of(self.extra.wordings["item"])
-            craft(
-                doc, wording.replace("{name}", _a(name.lower())), year,
-                int(price[1].replace(",", "")), evidence=[doc], hold=_slug(name),
+            question = wording.replace("{name}", _a(name.lower()))
+            add(doc, question, year, *_craft(year, price), evidence=[doc], hold=_slug(name))
+        return out
+
+    def _price(self, doc: str) -> tuple[list[str], str, int]:
+        """(ways to say it, edition, gold pieces) of an item."""
+        row = self.facts.get((doc, "value"))
+        said = list(row["expected"][0]) if row else []
+        price = GOLD.fullmatch(said[0]) if said else None
+        if doc not in self.docs or price is None:
+            raise ExtraError(f"items: no price in gold pieces for {doc}")
+        return said, row["edition"], int(price[1].replace(",", ""))
+
+    def _trainable(self, doc: str) -> None:
+        if doc in self.held or self.docs[doc]["name"].lower() in self.held_names:
+            raise ExtraError(f"{doc} is held out with the pairs: ask about another one")
+
+    def shop_pairs(self) -> list[dict]:
+        """What an item costs in a shop, and what crafting it costs."""
+        out = []
+        for doc in self.extra.shop_items:
+            said, year, price = self._price(doc)
+            self._trainable(doc)
+            if price % 50:
+                raise ExtraError(f"shop_items: the price of {doc} is no multiple of 50")
+            name = self.docs[doc]["name"].lower()
+            shop, craft = (
+                self.writer.one_of(self.extra.wordings[kind])
+                .replace("{name}", _a(name))
+                .replace("{price}", f"{price:,}")
+                for kind in ("shop", "craft")
             )
+            more = dict(evidence=[doc], hold=_slug(self.docs[doc]["name"]))
+            out += [
+                self._case("choice", f"{doc}.shop", self._ask(shop, year), ENTITY_TOOLS, [said],
+                           tool=[said], asks="value", **more),
+                self._crafting("choice", f"{doc}.craft", craft, year, *_craft(year, price), **more),
+            ]  # fmt: skip
+        return out
+
+    def look_alikes(self) -> list[dict]:
+        """A rule, and a thing with a like name."""
+        out = []
+        for pair in load_yaml(self.extra.look_alikes) if self.extra.look_alikes else ():
+            topic, doc, asks = pair["topic"], pair["thing"]["doc"], pair["thing"]["field"]
+            row, wordings = self.facts.get((doc, asks)), self.writer.cfg.wordings.get(asks)
+            if row is None or not wordings or doc not in self.docs:
+                raise ExtraError(f"look_alikes: no {asks} of {doc} to ask about")
+            self._trainable(doc)
+            facts = [list(fact) for fact in row["expected"]]
+            question = self.writer.one_of(wordings).replace("{name}", self.docs[doc]["name"])
+            prompt = self._ask(question, row["edition"])
+            out += [
+                self._rule(pair["rule"], "choice", f"{topic}.rule", topic),
+                self._case("choice", f"{topic}.thing", prompt, ENTITY_TOOLS, facts, tool=facts,
+                           evidence=[doc], hold=topic, asks=asks),
+            ]  # fmt: skip
         return out
 
     def _lists(self) -> tuple[list[tuple], list[tuple]]:
@@ -227,6 +339,8 @@ class ExtraWriter:
         return tuple([x for x in some if LIST_PARTS <= len(x[3]) <= LIST_MOST] for some in out)
 
     def lists(self) -> list[dict]:
+        if not self.extra.lists:
+            return []
         spells, monsters = self._lists()
         n_monsters = self.extra.lists // 3
         out = []
@@ -237,36 +351,67 @@ class ExtraWriter:
                 id, question, year, names, hold = some[int(i)]
                 parts = [sorted(names)[k::LIST_PARTS] for k in range(LIST_PARTS)]
                 prompt = self._ask(question, year)
-                tools = ["list_entities"]
+                tools = FITTING["lists"]
                 out.append(self._case("lists", id, prompt, tools, parts, tool=parts, hold=hold))
         return out
 
     def made_up(self) -> list[dict]:
         count = sum(map(len, self.extra.made_up.values()))
         cases = self.writer.made_up(count, self.extra.made_up)
-        for case in cases:
-            case["group"] = "made-up"
-            self.holds[case["id"]] = case["id"]
-        return cases
+        return [self._made_up(case, case["id"]) for case in cases] + self.invented()
+
+    def _made_up(self, case: dict, hold: str) -> dict:
+        self.holds[case["id"]] = hold
+        return case | {"group": "made-up"}
+
+    def invented(self) -> list[dict]:
+        """Names put together from parts, the sorts of things and their facts in turn."""
+        rng, exists = self.writer.rng, {name.lower() for name in self.writer.names.values()}
+        queues = []
+        for things in self.extra.things:
+            names = {
+                pattern.replace("{first}", first).replace("{last}", last): first
+                for pattern in things.patterns
+                for first in things.first
+                for last in things.last
+            }
+            names = [(n, first) for n, first in names.items() if n.lower() not in exists]
+            order = [names[int(i)] for i in rng.permutation(len(names))]
+            queues.append(zip(cycle(things.fields), order))
+        turns = [t for t in chain.from_iterable(zip_longest(*queues)) if t is not None]
+        chosen = turns[: self.extra.invented]
+        if len(chosen) < self.extra.invented:
+            raise ExtraError(f"invented: only {len(chosen)} of {self.extra.invented} names")
+        out = []
+        for asks, (name, first) in chosen:
+            [case] = self.writer.made_up(1, {asks: (name,)})
+            # held out by the invented word: seen in training, it would give the answer away
+            out.append(self._made_up(case, _slug(first)))
+        return out
 
     def hold_out(self, cases: list[dict], share: float) -> list[dict]:
-        """Mark about `share` of one kind's questions held out, whole topics at a time."""
+        """Mark about `share` of one kind's questions held out, whole topics at a time. A topic
+        an earlier set asked about stays where it was."""
         count = round(share * len(cases))
         sizes = Counter(self.holds[c["id"]] for c in cases)
-        keys = sorted(k for k in sizes if k)
-        held: set[str] = set()
+        before = self.writer.topics
+        keys = sorted(k for k in sizes if k and k not in before)
+        held = {k for k in sizes if before.get(k) == "val"}
         for i in self.writer.rng.permutation(len(keys)):
             if sum(sizes[k] for k in held) >= count:
                 break
             held.add(keys[int(i)])
         for case in cases:
             case["set"] = "val" if self.holds[case["id"]] in held else "train"
+        before |= {k: "val" if k in held else "train" for k in sizes if k}
         return cases
 
     def batches(self, size: int, share: float) -> list[list[dict]]:
         """The lists first: their batch shows whether the app can answer them."""
+        share = self.extra.held_out_share or share
         lists = self.hold_out(self.lists(), share)
-        kinds = (self.rules(), self.crafting(), self.made_up())
+        pairs = self.shop_pairs() + self.look_alikes()
+        kinds = (self.rules(), self.crafting(), self.made_up(), pairs)
         rest = list(chain.from_iterable(self.hold_out(kind, share) for kind in kinds))
         cases = lists + [rest[int(i)] for i in self.writer.rng.permutation(len(rest))]
         return [cases[i : i + size] for i in range(0, len(cases), size)]

@@ -18,8 +18,8 @@ import pyarrow.parquet as pq
 from dndllm.io import write_atomic
 from dndllm.tokenizer.train import load_tokenizer
 from dndllm.toolchat.config import ToolchatConfig
-from dndllm.toolchat.questions import NOT_FOUND
 from dndllm.toolchat.render import RenderError, first_call, render
+from dndllm.toolchat.score import fits, kind_of, strict
 from dndllm.training.toolchat import tokenized
 
 REPORT_CHARS = 600  # what the app's report keeps of an answer (Attribution.cs, MaxTextLength)
@@ -32,6 +32,9 @@ SCHEMA = pa.schema(
         ("set", pa.string()),  # train or val
         ("tools", pa.string()),  # JSON, as sent to Ollama
         ("messages", pa.string()),  # JSON, as sent, plus the final answer
+        ("kind", pa.string()),  # facts, made-up, rules, crafting, lists or choice
+        ("asked", pa.string()),  # the case's category: the fact's field, rules, not-found, …
+        ("name", pa.string()),  # the thing asked about; "" without a document
         ("facts", pa.list_(pa.list_(pa.string()))),  # what the answer must state
         ("tokens", pa.int32()),
     ]
@@ -104,16 +107,25 @@ def build(cfg: ToolchatConfig, say: Callable[[str], None]) -> dict[str, int]:
     """Write the conversations file; returns the counts it reports."""
     tok = load_tokenizer(cfg.tokenizer_dir)
     results = _results(cfg)
+    documents = pq.read_table(cfg.app_documents, columns=["id", "name"]).to_pylist()
+    names = {d["id"]: d["name"] for d in documents}
     calls, strangers = _recordings(cfg.raw_dir, {case["prompt"] for case, _ in results})
     counts: Counter[str] = Counter(
-        cases=len(results), passed=0, matched=0, unmatched=0, unusable=0, too_long=0,
+        cases=len(results),
+        passed=0,
+        matched=0,
+        unmatched=0,
+        unusable=0,
+        too_long=0,
+        muddled=0,
+        wrong_start=0,
         strangers=strangers,
     )
     failed: Counter[str] = Counter()
     asked, passed = Counter(), Counter()  # per kind of question
     rows, lengths, heads = [], [], []
     for case, result in results:
-        kind = case.get("group") or ("made-up" if case["category"] == NOT_FOUND else "facts")
+        kind, category = kind_of(case), case["category"]
         asked[kind] += 1
         if not result["passed"]:
             failed.update(result["outcomes"])
@@ -135,9 +147,20 @@ def build(cfg: ToolchatConfig, say: Callable[[str], None]) -> dict[str, int]:
             parts = render(tools, messages)
         except RenderError:
             parts = None
-        if parts is None or first_call(messages) is None:
+        first = first_call(messages)
+        if parts is None or first is None:
             counts["unusable"] += 1
             continue
+        facts = [f["variants"] for f in case["answerFacts"]]
+        about = case["docId"] or next(iter(case.get("evidence") or ()), "")
+        name = names.get(about, "")
+        if case["set"] == "train":  # what is only scored needs no good example (C3, C5)
+            if not strict(category, name, facts, call["reply"]["content"]):
+                counts["muddled"] += 1
+                continue
+            if not fits(category, first[1]):
+                counts["wrong_start"] += 1
+                continue
         tokens = len(tokenized(tok, parts).ids)
         lengths.append(tokens)
         heads.append(len(tok.encode(parts[0].text, add_special_tokens=False).ids))
@@ -151,7 +174,10 @@ def build(cfg: ToolchatConfig, say: Callable[[str], None]) -> dict[str, int]:
                 "set": case["set"],
                 "tools": json.dumps(tools, ensure_ascii=False),
                 "messages": json.dumps(messages, ensure_ascii=False),
-                "facts": [f["variants"] for f in case["answerFacts"]],
+                "kind": kind,
+                "asked": category,
+                "name": name,
+                "facts": facts,
                 "tokens": tokens,
             }
         )
@@ -184,6 +210,10 @@ def _report(
     say(
         f"  {counts['matched']:,} found in the recordings, {counts['unmatched']:,} not found, "
         f"{counts['unusable']:,} unusable, {counts['too_long']:,} over {cfg.context:,} tokens"
+    )
+    say(
+        f"  not trained on: {counts['muddled']:,} with a muddled answer, "
+        f"{counts['wrong_start']:,} begun with a tool that does not fit"
     )
     say(f"  {counts['strangers']:,} recorded calls belong to no question, ignored")
     say(f"conversations: {sets['train']:,} to train on, {sets['val']:,} held out")

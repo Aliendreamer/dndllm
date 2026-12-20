@@ -123,7 +123,9 @@ def write_report(folder: Path, batch: int, results: list[tuple[str, bool, str]])
     (folder / f"batch-{batch:03}.json").write_text(json.dumps({"cases": cases}))
 
 
-def write_conversations(path: Path, count: int = 12, held: int = 3, doc: str = "t") -> Path:
+def write_conversations(
+    path: Path, count: int = 12, held: int = 3, doc: str = "t", kind=lambda i: "facts"
+) -> Path:
     """`count` short conversations, the first `held` of them held out."""
     rows = []
     for i in range(count):
@@ -139,6 +141,9 @@ def write_conversations(path: Path, count: int = 12, held: int = 3, doc: str = "
                 "set": "val" if i < held else "train",
                 "tools": json.dumps(TOOLS),
                 "messages": json.dumps(messages),
+                "kind": kind(i),
+                "asked": "gate",
+                "name": "",
                 "facts": [[f"gate {i}"]],
                 "tokens": 1,
             }

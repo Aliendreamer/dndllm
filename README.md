@@ -384,7 +384,7 @@ from what they return. It learns that from recorded conversations: the app answe
 questions with Ministral as always, while a small relay between the app and Ollama writes down
 what Ministral saw and said. The app's code and its 124 eval questions are never touched or read.
 
-**1. Write the questions** (seconds; 14 batches of 50):
+**1. Write the questions** (seconds; 22 batches of 50):
 
 ```sh
 uv run dndllm toolchat questions      # → data/toolchat/questions/, settings in configs/toolchat/questions.yaml
@@ -397,6 +397,13 @@ Batches 11 to 14 (`configs/toolchat/extra.yaml`) are for the app's other tools: 
 (`data/toolchat/rules.yaml`, our own, every fact checked against the rule text), 50 about crafting
 (worked out from the published rules), 30 lists, and 60 more made-up names. Rules, crafting and
 list questions count only when Ministral used the right tool. 10% of each kind are held out.
+
+Batches 15 to 22 (`configs/toolchat/choice.yaml`) are for choosing the tool and admitting what was
+not found: 150 more rules questions (`rules-2.yaml`), 150 made-up names put together from parts,
+and 50 pairs of look-alikes that need different tools (`look-alikes.yaml`: "How does grappling
+work?" and the feat Grappler; what an item costs in a shop and to craft). 20% are held out, pairs
+and topics as a whole. A new set goes at the end of `extra` in `questions.yaml`: batches that were
+recorded must not change.
 
 **2. Record** (8 to 10 minutes of GPU per batch). In one tmux window the relay, with Ollama's
 current address (`docker inspect personalcommandcenter-ollama-1 | grep IPAddress`):
@@ -428,26 +435,34 @@ cd ../DndMcpAICsharpFun && docker compose -f docker-compose.yml up -d app
 uv run dndllm toolchat build          # → data/toolchat/conversations.parquet
 ```
 
-Only questions Ministral answered correctly from the tools' results are kept. The report says how
-many passed, also per kind of question, and how long they are: go on after batch 1 only when at least 80% fit 8,192 tokens.
+Only questions Ministral answered correctly from the tools' results are kept. Two sorts of those
+are not trained on either: muddled answers (they fail our stricter score, below) and
+conversations begun with a tool that does not fit the question. The report counts them, says how
+many passed per kind of question, and how long they are: go on after batch 1 only when at least
+80% fit 8,192 tokens.
 
 **4. Train and check:**
 
 ```sh
-uv run dndllm train --config configs/train/toolchat.yaml
-uv run dndllm toolchat check runs/toolchat/checkpoints/step-<n>.pt --config configs/train/toolchat.yaml
+uv run dndllm train --config configs/train/tool-choice.yaml
+uv run dndllm toolchat check runs/tool-choice/checkpoints/step-<n>.pt --config configs/train/tool-choice.yaml
 ```
 
-Set `total_tokens` first, so that the start report says about 4 passes over the tool
-conversations. Each validation asks 12 held-out conversations (1 to 3 minutes), the check asks all
-of them. Three scores, also in MLflow under `toolchat/`:
+Set `total_tokens` first, so that the start report says about 3 passes over the tool
+conversations. `toolchat_repeat` names kinds of questions that a pass reads more than once. (The
+first run, without batches 15 to 22, was `configs/train/toolchat.yaml`.) Each validation asks 12
+held-out conversations, every kind in turn (1 to 3 minutes), the check asks all of them. The
+scores, also in MLflow under `toolchat/`:
 
 - **tool call:** the model's first turn is a tool call that parses;
-- **same tool:** it names the tool the recorded conversation called first;
-- **answer:** given the recorded tool results, its answer states every expected fact.
+- **right tool:** it names a tool that fits the kind of question (`same_tool`: the very one
+  Ministral called first);
+- **answer:** given the recorded tool results, its answer states every expected fact, and the first
+  number (or school, size, rarity, …) it states is the right one; for a made-up name, its first two
+  sentences say it was not found. `app_rule` is the app's kinder rule alone: the fact is anywhere.
 
-The check also shows the last two for each tool: most questions need `search_entities`, so only
-those lines say whether the model really chooses.
+The check also shows right tool and answer for each kind of question: most questions need
+`search_entities`, so only those lines say whether the model really chooses.
 
 Everything in `data/toolchat/` holds book text and is committed only encrypted.
 

@@ -30,7 +30,7 @@ if TYPE_CHECKING:
 SHORT = 2048  # the length the model had before; runs this long or shorter get no checks
 LENGTHS = (2000, 4000, 8000)  # passage lengths, in tokens, that fit are tested
 DEPTHS = (0.1, 0.5, 0.9)  # where in the passage the number is
-PER_CELL = 2  # passages per length and depth
+PER_CELL = 6  # passages per length and depth
 ANSWER_TOKENS = 8
 BOOKS = "gutenberg"  # the long English the passages are cut from
 NEEDLE = " The secret number is {}. Remember it. "

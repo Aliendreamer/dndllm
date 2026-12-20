@@ -1,8 +1,8 @@
 """Does the model call the right tool, and answer from the results? (design D8)
 
 Each held-out conversation is asked twice, always taking the likeliest next token:
-- up to its first tool call: does the model write a tool call that parses, for the same tool?
-- up to its final answer, with the recorded tool results: does the answer hold every fact?
+- up to its first tool call: does the model write a tool call that parses, for a tool that fits?
+- up to its final answer, with the recorded tool results: is the answer right? (`score.strict`)
 """
 
 from __future__ import annotations
@@ -20,6 +20,7 @@ from dndllm.io import file_hash, write_json
 from dndllm.model.qwen3 import Qwen3, greedy_cached
 from dndllm.tokenizer.train import load_tokenizer
 from dndllm.toolchat.render import Part, first_call, parse_call, render
+from dndllm.toolchat.score import fits, strict
 from dndllm.training.checkpoints import run_model
 from dndllm.training.config import TrainingError
 from dndllm.training.pairs import IM_START
@@ -61,12 +62,20 @@ def _asked(tok: Tokenizer, tools: list[dict], messages: list[dict]) -> list[int]
 
 
 def sample(rows: list[dict], count: int) -> list[dict]:
-    """`count` conversations, one of each first tool in turn: most of them search entities."""
-    by_tool = defaultdict(list)
+    """`count` conversations, one of each kind of question in turn: most of them ask for facts."""
+    by_kind = defaultdict(list)
     for row in rows:
-        by_tool[first_call(row["messages"])[1]].append(row)
-    turns = chain.from_iterable(zip_longest(*by_tool.values()))
+        by_kind[row["kind"]].append(row)
+    turns = chain.from_iterable(zip_longest(*by_kind.values()))
     return [row for row in turns if row is not None][:count]
+
+
+def judged(row: dict, answer: str) -> dict[str, bool]:
+    """Whether the answer passes our score, and the app's kinder rule alone."""
+    return {
+        "passed": strict(row["asked"], row["name"], row["facts"], answer),
+        "app_rule": all_match(row["facts"], answer),
+    }
 
 
 def check(reply: Reply, tok: Tokenizer, rows: list[dict]) -> Checked:
@@ -76,47 +85,50 @@ def check(reply: Reply, tok: Tokenizer, rows: list[dict]) -> Checked:
         at, expected = first_call(messages)
         called = reply(_asked(tok, tools, messages[:at]), CALL_TOKENS)
         answer = reply(_asked(tok, tools, messages[:-1]), ANSWER_TOKENS)
+        tool = parse_call(called)
         out.append(
             {
                 "id": row["id"],
+                "kind": row["kind"],
                 "question": next(m["content"] for m in messages if m["role"] == "user"),
                 "expected_tool": expected,
                 "called": called,
-                "tool": parse_call(called),
+                "tool": tool,
+                "right_tool": fits(row["asked"], tool),
                 "facts": row["facts"],
                 "answer": answer,
                 "recorded_answer": messages[-1]["content"],
-                "passed": all_match(row["facts"], answer),
+                **judged(row, answer),
             }
         )
-    scores = {
-        "tool_call": sum(r["tool"] is not None for r in out) / len(out),
-        "same_tool": sum(r["tool"] == r["expected_tool"] for r in out) / len(out),
-        "answer": sum(r["passed"] for r in out) / len(out),
-    }
-    return Checked(scores, out)
+    return Checked(_scores(out), out)
 
 
-def by_tool(checked: Checked) -> dict[str, dict[str, float]]:
-    """The scores of the conversations that start with each tool."""
-    rows = defaultdict(list)
-    for row in checked.rows:
-        rows[row["expected_tool"]].append(row)
-    return {
-        tool: {
-            "count": len(some),
-            "same_tool": sum(r["tool"] == tool for r in some) / len(some),
-            "answer": sum(r["passed"] for r in some) / len(some),
-        }
-        for tool, some in sorted(rows.items())
+def _scores(rows: list[dict]) -> dict[str, float]:
+    good = {
+        "tool_call": [r["tool"] is not None for r in rows],
+        "same_tool": [r["tool"] == r["expected_tool"] for r in rows],
+        "right_tool": [r["right_tool"] for r in rows],
+        "answer": [r["passed"] for r in rows],
+        "app_rule": [r["app_rule"] for r in rows],
     }
+    return {name: sum(some) / len(some) for name, some in good.items()}
+
+
+def scores_by(key: str, rows: list[dict]) -> dict[str, dict[str, float]]:
+    """The scores per kind of question (`kind`) or first recorded tool (`expected_tool`)."""
+    groups = defaultdict(list)
+    for row in rows:
+        groups[row[key]].append(row)
+    return {name: {"count": len(some), **_scores(some)} for name, some in sorted(groups.items())}
 
 
 def shown(checked: Checked) -> str:
     s = checked.scores
     return (
         f"  held-out tool conversations ({len(checked.rows)}): tool call {s['tool_call']:.0%} | "
-        f"same tool {s['same_tool']:.0%} | answer {s['answer']:.0%}"
+        f"right tool {s['right_tool']:.0%} | answer {s['answer']:.0%} "
+        f"(by the app's rule {s['app_rule']:.0%})"
     )
 
 
@@ -141,7 +153,8 @@ def run_check(
         "toolchat": str(cfg.toolchat),
         "toolchat_sha256": file_hash(cfg.toolchat),
         "scores": checked.scores,
-        "by_tool": by_tool(checked),
+        "by_kind": scores_by("kind", checked.rows),
+        "by_tool": scores_by("expected_tool", checked.rows),
         "conversations": checked.rows,
     }
     run_dir = checkpoint.parent.parent
@@ -153,8 +166,10 @@ def run_check(
         say(f"    tool: {row['tool'] or 'none'} (recorded: {row['expected_tool']})")
         say(f"    {'PASS' if row['passed'] else 'FAIL'}: {' '.join(row['answer'].split())[:200]}")
     say(shown(checked))
-    for tool, s in report["by_tool"].items():
-        say(f"    {tool} ({s['count']}): same tool {s['same_tool']:.0%}, answer {s['answer']:.0%}")
+    for kind, s in report["by_kind"].items():
+        say(
+            f"    {kind} ({s['count']}): right tool {s['right_tool']:.0%}, answer {s['answer']:.0%}"
+        )
     say(f"report: {path}")
     if cfg.mlflow_tracking_uri:
         send_scores(
@@ -164,9 +179,9 @@ def run_check(
             params={k: v for k, v in report.items() if isinstance(v, str)},
             scores={f"toolchat/{k}": v for k, v in checked.scores.items()}
             | {
-                f"toolchat/{tool}/{name}": s[name]
-                for tool, s in report["by_tool"].items()
-                for name in ("same_tool", "answer")
+                f"toolchat/{kind}/{name}": s[name]
+                for kind, s in report["by_kind"].items()
+                for name in ("right_tool", "answer")
             },
             report=path,
             say=say,

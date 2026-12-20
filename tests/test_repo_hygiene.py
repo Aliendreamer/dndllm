@@ -67,6 +67,8 @@ def test_large_and_rebuildable_data_is_ignored(path):
         "data/toolchat/reports/batch-001.json",
         "data/toolchat/conversations.parquet",
         "data/toolchat/rules.yaml",
+        "data/toolchat/rules-2.yaml",
+        "data/toolchat/look-alikes.yaml",
         "data/tokenizer/tokenizer.json",
         "sources/5etools/book/book-vgm.json",
     ],

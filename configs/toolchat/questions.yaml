@@ -10,7 +10,9 @@ other_documents: [data/dnd_5etools/documents.parquet]   # more names; a made-up 
 tokenizer_dir: data/tokenizer
 context: 8192                    # a longer conversation is left out
 
-extra: configs/toolchat/extra.yaml   # rules, crafting, lists, more made-up names
+extra:                           # further sets, in this order; a new one goes at the end
+  - configs/toolchat/extra.yaml    # rules, crafting, lists, more made-up names
+  - configs/toolchat/choice.yaml   # more rules, invented names, look-alikes
 
 seed: 1234
 batches: 10

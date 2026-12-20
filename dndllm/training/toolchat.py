@@ -15,7 +15,7 @@ from dndllm.toolchat.render import Part, render
 from dndllm.training.config import TrainConfig, TrainingError
 from dndllm.training.pairs import Conversation, Packed, pack
 
-COLUMNS = ["id", "doc_id", "set", "tools", "messages", "facts"]
+COLUMNS = ["id", "doc_id", "set", "tools", "messages", "kind", "asked", "name", "facts"]
 
 
 def part_ids(tok: Tokenizer, parts: Sequence[Part]) -> list[list[int]]:
@@ -78,8 +78,17 @@ def open_toolchat(cfg: TrainConfig, tok: Tokenizer, held_docs: set[str] | None) 
     rows = load_rows(cfg)
     if held_docs is not None:
         check_holdout(rows, held_docs)
+    repeat = cfg.toolchat_repeat
+    if unknown := sorted(set(repeat) - {r["kind"] for r in rows["train"]}):
+        raise TrainingError(
+            f"toolchat_repeat: {cfg.toolchat} has no {', '.join(unknown)} to train on"
+        )
+    read = {
+        "train": [r for r in rows["train"] for _ in range(repeat.get(r["kind"], 1))],
+        "val": rows["val"],
+    }
     packed = {}
-    for name, some in rows.items():
+    for name, some in read.items():
         convs = [tokenized(tok, render(r["tools"], r["messages"])) for r in some]
         packed[name] = pack(convs, cfg.model.context, tok.token_to_id(EOT), cfg.seed)
         if not len(packed[name].windows):

@@ -1,0 +1,65 @@
+# The third set of questions: choosing the tool, and admitting that a thing was not found
+# (openspec tool-choice, design C6). Written after the batches of extra.yaml.
+
+held_out_share: 0.2              # of each kind; the earlier sets hold out one in ten
+
+rules: data/toolchat/rules-2.yaml              # 150 more; encrypted
+look_alikes: data/toolchat/look-alikes.yaml    # 30 pairs: a rule, and a thing with a like name
+rule_tools: [ask_rules, search_dnd]
+
+wordings:
+  shop:                          # {name} comes with a or an
+    - "What does {name} cost in a shop?"
+    - "How much do I pay when I buy {name}?"
+  craft:                         # the same item; the price is given, the calculator needs it
+    - "We want to craft {name} that is worth {price} gp. What do the materials cost and how long does it take?"
+    - "What are the crafting time and material cost of {name} worth {price} gp?"
+
+shop_items:                      # 20 pairs; prices in gold pieces, multiples of 50
+  - phb24.item.airship
+  - phb24.item.basic-poison
+  - dmg14.item.small-gold-idol
+  - phb24.item.galley
+  - phb24.item.longship
+  - phb24.item.magnifying-glass
+  - phb24.item.sailing-ship
+  - phb24.item.spyglass
+  - phb24.item.warship
+  - phb14.item.chariot
+  - phb14.item.galley
+  - phb14.item.keelboat
+  - phb14.item.longship
+  - phb14.item.rowboat
+  - phb14.item.sailing-ship
+  - phb14.item.spellbook
+  - phb14.item.spyglass
+  - dmg14.item.bronze-crown
+  - dmg14.item.gold-music-box
+  - dmg14.item.large-gold-bracelet
+
+# Names put together from parts, the sorts of things in turn. A name that a book has is left out.
+# The patterns with a real word in them ("Adult … Dragon") bring back real things that look close.
+# All names with one {first} are held out together.
+invented:
+  count: 150
+  things:
+    monster:
+      fields: [ac, hp, cr, size, type, speed, str, alignment]
+      patterns: ["{first} {last}", "{first} {last}", "Adult {first} Dragon", "{first} Golem", "{first} Giant"]
+      first: [Copperglass, Murrowfell, Thessaly, Grimwattle, Ashenmoor, Bristlecone, Hollowtide, Vantreth, Saltgrave, Dunlocke, Mirefen, Oxblood, Pallidane, Quernstone, Ravelmoss]
+      last: [Stalker, Matriarch, Prowler, Warden, Reaver, Hound, Seer, Brute]
+    spell:
+      fields: [level, school, time, range, duration]
+      patterns: ["{first}'s {last}", "{first}'s {last}", "Greater {first} Ward", "Wall of {first}", "Mass {first}"]
+      first: [Ostrander, Velmiry, Tamsin, Brackwater, Iskandel, Noctifer, Peregrath, Sunderlin, Wexcombe, Yllamar, Corvane, Dulcimer, Emberlyn, Fennimore, Harrowgate]
+      last: [Gilded Snare, Second Shadow, Quiet Hour, Unseen Ladder, Bitter Mirror, Restless Coin]
+    magicitem:
+      fields: [rarity]
+      patterns: ["{first} {last}", "Ring of {first}", "Potion of {first}", "Staff of {first}"]
+      first: [Candlefrost, Driftwillow, Gallowglass, Larkspire, Moonwrack, Nettlefire, Stormquill, Thornmere, Underbrook, Whistledown]
+      last: [Gauntlets, Lantern, Circlet, Boots, Dagger]
+    feat:
+      fields: [prerequisite]
+      patterns: ["{first} {last}"]
+      first: [Cinderstep, Deepwell, Foxglove, Ironmarrow, Ropewalk, Tidebound]
+      last: [Adept, Duelist, Initiate, Master]

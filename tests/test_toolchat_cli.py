@@ -59,8 +59,9 @@ def test_the_script_and_the_app_use_the_relays_port():
     assert setting.endswith(":11435") and "172.17.0.1:11435" in script
 
 
-def test_the_training_config_holds_out_what_the_questions_do():
-    train = yaml.safe_load((ROOT / "configs/train/toolchat.yaml").read_text())
+@pytest.mark.parametrize("name", ["toolchat", "tool-choice"])
+def test_the_training_configs_hold_out_what_the_questions_do(name):
+    train = yaml.safe_load((ROOT / f"configs/train/{name}.yaml").read_text())
     asked = load_config(ROOT / "configs/toolchat/questions.yaml")
     assert (train["seed"], train["pairs_holdout"]) == (asked.pairs_seed, asked.pairs_holdout)
 

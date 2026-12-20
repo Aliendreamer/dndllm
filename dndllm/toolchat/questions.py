@@ -19,10 +19,10 @@ from dndllm.documents import QUIZ
 from dndllm.io import write_atomic
 from dndllm.toolchat.config import ToolchatConfig
 from dndllm.toolchat.extra import ExtraError, ExtraWriter
+from dndllm.toolchat.score import NOT_FOUND, kind_of
 from dndllm.training.pairs import held_out_documents
 
 COLUMNS = ["id", "doc_id", "set", "edition", "field", "expected"]
-NOT_FOUND = "not-found"  # the category of questions about made-up names
 HIT_DICE = re.compile(r"^\d+d\d+")
 
 
@@ -51,6 +51,8 @@ class _Writer:
         self.cfg, self.names = cfg, names
         self.rng = np.random.default_rng(cfg.seed)
         self.prompts: set[str] = set()
+        self.topics: dict[str, str] = {}  # what is held out together → its set (extra questions)
+        self.asked_rules: dict[str, int] = {}  # rule document → questions about it so far
 
     def one_of(self, options: tuple[str, ...]) -> str:
         return options[int(self.rng.integers(len(options)))]
@@ -152,15 +154,16 @@ class _Writer:
         return out
 
 
-def extra_writer(cfg: ToolchatConfig, writer: _Writer | None = None) -> ExtraWriter:
-    """The writer of the second set; it goes on from the first set's, which is then done: what
-    the second draws changes nothing in the first."""
+def extra_writers(cfg: ToolchatConfig, writer: _Writer | None = None) -> list[ExtraWriter]:
+    """The writers of the further sets. They go on from the first set's one after the other: what
+    a set draws changes nothing in those before it."""
     docs = {
-        d["id"]: d
-        for d in _read(cfg.app_documents, ["id", "name", "text", "edition", "holdout"])
+        d["id"]: d for d in _read(cfg.app_documents, ["id", "name", "text", "edition", "holdout"])
     }
     writer = writer or _Writer(cfg, {id: d["name"] for id, d in docs.items()})
-    return ExtraWriter(writer, cfg.extra, docs, _read(cfg.pairs, COLUMNS))
+    rows = _read(cfg.pairs, COLUMNS)
+    held = held_out_documents(cfg.pairs_seed, {r["doc_id"] for r in rows}, cfg.pairs_holdout)
+    return [ExtraWriter(writer, extra, docs, rows, held) for extra in cfg.extra]
 
 
 def make_batches(cfg: ToolchatConfig) -> list[list[dict]]:
@@ -174,14 +177,10 @@ def make_batches(cfg: ToolchatConfig) -> list[list[dict]]:
         names |= {d["id"]: d["name"] for d in _read(path, ["id", "name"])}
     held = held_out_documents(cfg.pairs_seed, {r["doc_id"] for r in rows}, cfg.pairs_holdout)
     held_names = {names[doc].lower() for doc in held if doc in names}
-    usable = [
-        r for r in rows if r["doc_id"] in app and r["field"] in cfg.wordings and _facts(r)
-    ]
+    usable = [r for r in rows if r["doc_id"] in app and r["field"] in cfg.wordings and _facts(r)]
     # nor the same thing in another book: its facts are the held-out ones
     train = [
-        r
-        for r in usable
-        if r["doc_id"] not in held and app[r["doc_id"]].lower() not in held_names
+        r for r in usable if r["doc_id"] not in held and app[r["doc_id"]].lower() not in held_names
     ]
     total = cfg.batches * cfg.batch_size
     n_held, n_made_up = round(total * cfg.held_out_share), round(total * cfg.made_up_share)
@@ -191,11 +190,12 @@ def make_batches(cfg: ToolchatConfig) -> list[list[dict]]:
     cases += writer.ask(train, total - n_held - n_made_up, "train")
     cases = [cases[int(i)] for i in writer.rng.permutation(total)]
     batches = [cases[i : i + cfg.batch_size] for i in range(0, total, cfg.batch_size)]
-    if cfg.extra is None:
+    if not cfg.extra:
         return batches
     try:
-        more = extra_writer(cfg, writer)
-        return batches + more.batches(cfg.batch_size, cfg.held_out_share)
+        for more in extra_writers(cfg, writer):
+            batches += more.batches(cfg.batch_size, cfg.held_out_share)
+        return batches
     except ExtraError as exc:
         raise QuestionsError(str(exc)) from exc
 
@@ -222,9 +222,11 @@ def write_questions(cfg: ToolchatConfig, say: Callable[[str], None]) -> None:
         write_atomic(path, lambda tmp, text=text: tmp.write_text(text))
     sets = Counter(c["set"] for c in cases)
     kinds = Counter(c["category"] for c in cases)
+    groups = Counter(map(kind_of, cases))
     say(
         f"{len(cases):,} questions in {len(files)} batches → {cfg.questions_dir}: "
         f"{sets['train']:,} to train on, {sets['val']:,} held out, "
         f"{kinds[NOT_FOUND]:,} about made-up names"
     )
-    say("  " + ", ".join(f"{kind} {n}" for kind, n in sorted(kinds.items())))
+    say("  " + ", ".join(f"{kind} {n}" for kind, n in sorted(groups.items())))
+    say("  asked for: " + ", ".join(f"{kind} {n}" for kind, n in sorted(kinds.items())))

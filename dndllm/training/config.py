@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import math
-from dataclasses import asdict, dataclass, fields
+from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
 from typing import Any
 
@@ -60,6 +60,8 @@ class TrainConfig:
     # Tool conversations (tool-calls design D7): the file, and its share of the windows
     toolchat: Path | None = None
     toolchat_share: float = 0.0
+    # kind of question → how often a pass reads each of its conversations (tool-choice design C8)
+    toolchat_repeat: dict[str, int] = field(default_factory=dict)
 
     @property
     def step_windows(self) -> int:
@@ -95,6 +97,8 @@ class TrainConfig:
             del values[name]
         if self.toolchat is None:
             del values["toolchat_share"]
+        if not self.toolchat_repeat:
+            del values["toolchat_repeat"]
         if self.pairs is None:  # a run without pairs keeps the identity it had before them
             for name in PAIRS_FIELDS:
                 values.pop(name, None)  # the shown ones are gone already
@@ -171,12 +175,19 @@ def _questions(value: Any) -> tuple[tuple[str, str, str], ...]:
 def _toolchat(raw: dict) -> dict[str, Any]:
     """The tool conversations settings; none of them without a conversations file."""
     if "toolchat" not in raw:
-        if "toolchat_share" in raw:
-            raise ConfigError("toolchat_share needs a conversations file (toolchat: …)")
+        if given := [name for name in ("toolchat_share", "toolchat_repeat") if name in raw]:
+            raise ConfigError(f"{', '.join(given)} needs a conversations file (toolchat: …)")
         return {}
+    repeat = raw.get("toolchat_repeat", {})
+    if not isinstance(repeat, dict):
+        raise ConfigError(f"toolchat_repeat must map kinds to whole numbers, got {repeat!r}")
     return {
         "toolchat": Path(text_field(raw, "toolchat", "config")),
         "toolchat_share": share(raw, "toolchat_share"),
+        "toolchat_repeat": {
+            kind: whole({f"toolchat_repeat.{kind}": times}, f"toolchat_repeat.{kind}", 1)
+            for kind, times in repeat.items()
+        },
     }
 
 

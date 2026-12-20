@@ -160,6 +160,42 @@ def test_a_conversation_without_a_tool_call_is_unusable(cfg):
     assert counts["unusable"] == 1 and [r["id"] for r in rows] == ["c2"]
 
 
+def _two(cfg, set_, answer, tool="get_entity", **more):
+    """Case 1 with this answer and first tool, next to a good case 3."""
+    path = cfg.questions_dir / "batch-001.json"
+    path.write_text(json.dumps([case(1, set_) | more, case(3)]))
+    messages = history("AC of Monster 1?")
+    messages[2]["tool_calls"][0]["function"]["name"] = tool
+    return run(
+        cfg,
+        [recording("AC of Monster 1?", answer, messages), recording("AC of Monster 3?", "13")],
+        [("c1", True, answer), ("c3", True, "13")],
+    )
+
+
+@pytest.mark.parametrize("set_,kept", [("train", ["c3"]), ("val", ["c1", "c3"])])
+def test_a_muddled_answer_is_not_trained_on(cfg, set_, kept):
+    counts, rows, text = _two(cfg, set_, "It hits at +10. Its AC is 13.")
+    assert [r["id"] for r in rows] == kept
+    assert counts["muddled"] == 2 - len(kept)
+    assert f"{counts['muddled']} with a muddled answer" in text
+
+
+@pytest.mark.parametrize("set_,kept", [("train", ["c3"]), ("val", ["c1", "c3"])])
+def test_a_wrong_start_is_not_trained_on(cfg, set_, kept):
+    counts, rows, text = _two(
+        cfg, set_, "13", "search_entities", category="rules", group="rules"
+    )
+    assert [r["id"] for r in rows] == kept
+    assert counts["wrong_start"] == 2 - len(kept)
+    assert f"{counts['wrong_start']} begun with a tool that does not fit" in text
+
+
+def test_a_conversation_says_what_was_asked(cfg):
+    _, rows, _ = run(cfg, [recording("AC of Monster 1?", "13")], [("c1", True, "13")])
+    assert [(r["kind"], r["asked"], r["name"]) for r in rows] == [("facts", "ac", "Monster 1")]
+
+
 def test_nothing_recorded_is_refused(cfg):
     with pytest.raises(BuildError, match="report"):
         build(cfg, say=lambda line: None)

@@ -40,7 +40,7 @@ class ToolchatConfig:
     wordings: dict[str, tuple[str, ...]]  # kind of fact → ways to ask for it
     made_up: dict[str, tuple[str, ...]]  # kind of fact → names that do not exist
     not_found: tuple[str, ...]
-    extra: ExtraConfig | None = None  # the second set of questions
+    extra: tuple[ExtraConfig, ...] = ()  # further sets of questions, in order
 
     @property
     def questions_dir(self) -> Path:
@@ -83,15 +83,16 @@ def load_config(path: Path | str) -> ToolchatConfig:
     raw = load_yaml(path)
     if not isinstance(raw, dict):
         raise ConfigError(f"{path}: expected a mapping")
-    extra = raw.pop("extra", None)
+    extra = raw.pop("extra", [])
     check_keys(raw, {f.name for f in fields(ToolchatConfig)} - {"extra"}, str(path))
     wordings = _kinds(raw, "wordings", ("{name}",))
     made_up = _kinds(raw, "made_up")
     if unknown := sorted(set(made_up) - set(wordings)):
         raise ConfigError(f"made_up: no wordings for {', '.join(unknown)}")
-    if extra is not None:
-        extra = load_extra(Path(extra), _texts, _kinds)
-        if unknown := sorted(set(extra.made_up) - set(wordings)):
+    files = _texts([extra] if isinstance(extra, str) else extra, "extra") if extra else ()
+    extra = tuple(load_extra(Path(file), _texts, _kinds) for file in files)
+    for some in extra:
+        if unknown := sorted(some.made_up_fields - set(wordings)):
             raise ConfigError(f"extra made_up: no wordings for {', '.join(unknown)}")
     folders = ("folder", "pairs", "app_documents", "tokenizer_dir")
     return ToolchatConfig(

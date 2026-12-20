@@ -130,7 +130,9 @@ def test_a_run_trains_scores_checks_and_repeats(tmp_path):
     assert all("toolchat" in r["losses"] for r in rows if r["kind"] == "val")
     checks = [r for r in rows if r["kind"] == "toolchat"]
     assert [r["step"] for r in checks] == [0, 2, 4]
-    assert set(checks[0]["scores"]) == {"tool_call", "same_tool", "answer"}
+    assert set(checks[0]["scores"]) == {
+        "tool_call", "same_tool", "right_tool", "answer", "app_rule",
+    }
     text = "\n".join(lines)
     assert "tool conversations: 9 to train on" in text
     assert "held-out tool conversations" in text and "tool call 0%" in text
@@ -188,7 +190,9 @@ def test_the_check_scores_calls_tools_and_answers(tmp_path):
     assert result.scores == {
         "tool_call": pytest.approx(2 / 3),  # the third one's JSON is broken
         "same_tool": pytest.approx(1 / 3),
+        "right_tool": pytest.approx(2 / 3),  # a fact may be searched for as well
         "answer": pytest.approx(2 / 3),
+        "app_rule": pytest.approx(2 / 3),
     }
     ask, answer = prompts[:2]
     assert ask.endswith("the gold 0?<|im_end|>\n<|im_start|>assistant\n")
@@ -256,37 +260,79 @@ def test_questions_of_no_document_do_not_clash_with_the_pairs_hold_out():
     check_holdout(rows, {"b"})
 
 
-def _first_tools(*names):
-    return [
-        {"id": str(i), "tools": [], "messages": [
-            {"role": "user", "content": "q"},
-            {"role": "assistant", "content": "",
-             "tool_calls": [{"function": {"name": name, "arguments": {}}}]},
-            {"role": "tool", "content": "r"},
-            {"role": "assistant", "content": "a"},
-        ], "facts": [["a"]]}
-        for i, name in enumerate(names)
-    ]
-
-
-def test_the_sample_at_a_validation_has_every_tool():
+def test_the_sample_at_a_validation_has_every_kind():
     from dndllm.toolchat.check import sample
 
-    rows = _first_tools(*["search"] * 20, "rules", "craft", "craft")
+    kinds = [*["facts"] * 20, "rules", "crafting", "crafting"]
+    rows = [{"id": str(i), "kind": kind} for i, kind in enumerate(kinds)]
     assert [r["id"] for r in sample(rows, 6)] == ["0", "20", "21", "1", "22", "2"]
     assert len(sample(rows, 99)) == 23
     assert [r["id"] for r in sample(rows[:20], 3)] == ["0", "1", "2"]
 
 
-def test_the_check_scores_each_tool():
-    from dndllm.toolchat.check import Checked, by_tool
+def test_the_check_scores_each_tool_and_each_kind():
+    from dndllm.toolchat.check import scores_by
+
+    def row(kind, expected, tool, right, passed, app):
+        return dict(kind=kind, expected_tool=expected, tool=tool, right_tool=right,
+                    passed=passed, app_rule=app)
 
     rows = [
-        {"expected_tool": "craft", "tool": "craft", "passed": True},
-        {"expected_tool": "craft", "tool": "search", "passed": False},
-        {"expected_tool": "search", "tool": "search", "passed": True},
+        row("rules", "search", "ask", True, True, True),  # better begun than the recording
+        row("rules", "ask", "search", False, False, True),
+        row("facts", "search", "search", True, True, True),
     ]
-    assert by_tool(Checked({}, rows)) == {
-        "craft": {"count": 2, "same_tool": 0.5, "answer": 0.5},
-        "search": {"count": 1, "same_tool": 1.0, "answer": 1.0},
+    assert scores_by("kind", rows)["rules"] == {
+        "count": 2, "tool_call": 1.0, "same_tool": 0.0, "right_tool": 0.5, "answer": 0.5,
+        "app_rule": 1.0,
     }
+    assert list(scores_by("expected_tool", rows)) == ["ask", "search"]
+    assert scores_by("expected_tool", rows)["search"]["same_tool"] == 0.5
+
+
+def test_an_answer_that_says_a_wrong_value_first_fails_the_check():
+    from dndllm.toolchat.check import judged
+
+    row = {"asked": "str", "name": "Bael", "facts": [["24"]]}
+    assert judged(row, "Strength 17. > STR 24") == {"passed": False, "app_rule": True}
+    assert judged(row, "Strength 24.") == {"passed": True, "app_rule": True}
+
+
+# --- kinds read more often ---
+
+
+def _repeating(tmp_path, repeat):
+    path = make_toolchat_run(tmp_path, toolchat_repeat=repeat)
+    cfg = load_config(path)
+    write_conversations(cfg.toolchat, kind=lambda i: "rules" if i in (0, 5, 6) else "facts")
+    return cfg
+
+
+def test_a_repeated_kind_is_read_so_often_and_scored_once(tmp_path):
+    cfg = _repeating(tmp_path, {"rules": 3})
+    tok = load_tokenizer(cfg.tokenizer_dir)
+    chats = open_toolchat(cfg, tok, None)
+    ids = (chats.train.windows & ID_BITS).flatten().tolist()
+    text = tok.decode(ids, skip_special_tokens=False)
+    assert [text.count(f"the gate {i}.") for i in (4, 5, 6, 7)] == [1, 3, 3, 1]
+    assert chats.train_count == 9 and [r["id"] for r in chats.held_rows] == ["c0", "c1", "c2"]
+    held = tok.decode((chats.held.windows & ID_BITS).flatten().tolist(), skip_special_tokens=False)
+    assert held.count("the gate 0.") == 1
+
+
+def test_repeating_an_unknown_kind_is_refused(tmp_path):
+    cfg = _repeating(tmp_path, {"lists": 2})
+    with pytest.raises(TrainingError, match="lists"):
+        open_toolchat(cfg, load_tokenizer(cfg.tokenizer_dir), None)
+
+
+@pytest.mark.parametrize("repeat", [{"rules": 0}, {"rules": 1.5}, {"rules": True}, ["rules"], 2])
+def test_a_bad_repeat_is_refused(tmp_path, repeat):
+    with pytest.raises(ConfigError, match="toolchat_repeat"):
+        load_config(make_toolchat_run(tmp_path, toolchat_repeat=repeat))
+
+
+def test_repeating_makes_another_run(tmp_path):
+    plain = identity(load_config(make_toolchat_run(tmp_path)))
+    assert not [key for key in plain if "repeat" in key]
+    assert identity(_repeating(tmp_path, {"rules": 2})) != plain

@@ -223,7 +223,7 @@ def test_bad_settings_are_named_by_the_command(write, change, name):
         write(**change)
 
 
-def test_the_real_files_give_200_questions():
+def test_the_real_files_give_600_more_questions():
     from dndllm.toolchat.questions import make_batches
 
     root = Path(__file__).parents[1]
@@ -231,7 +231,7 @@ def test_the_real_files_give_200_questions():
     if (root / "data/toolchat/rules.yaml").read_bytes().startswith(b"\0GITCRYPT"):
         pytest.skip("data is locked")
     batches = make_batches(cfg)
-    assert [len(b) for b in batches] == [50] * 14
+    assert [len(b) for b in batches] == [50] * 22
 
 
 def test_a_question_that_holds_its_own_answer_is_refused(write):
@@ -249,9 +249,9 @@ def test_an_answer_may_be_held_to_other_words_than_the_book(write):
 
 
 def test_monsters_of_one_rating_are_held_out_in_both_editions(tmp_path):
-    from dndllm.toolchat.questions import extra_writer
+    from dndllm.toolchat.questions import extra_writers
 
-    writer = extra_writer(load_config(_extra_world(tmp_path)))
+    [writer] = extra_writers(load_config(_extra_world(tmp_path)))
     writer.lists()
     holds = {writer.holds[id] for id in writer.holds if ".cr-" in id}
     assert holds and not any("2014" in h or "2024" in h for h in holds)

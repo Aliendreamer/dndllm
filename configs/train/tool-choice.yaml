@@ -1,0 +1,51 @@
+# Choosing the right tool and admitting what was not found: the tool conversations again, with 400
+# more questions about rules, made-up names and look-alikes, and without the muddled lessons.
+#   uv run dndllm toolchat build
+#   uv run dndllm train --config configs/train/tool-choice.yaml
+# Change: openspec tool-choice (design C8-C11). Half of every step's windows are tool conversations,
+# 20% the stage 3 question-answer pairs, 30% ordinary text.
+# total_tokens was set after the new batches were recorded and built: three passes.
+
+model: configs/model/small-8k.yaml
+run_dir: runs/tool-choice         # checkpoints and metrics.jsonl (git-ignored)
+tokens_dir: data/tokens
+tokenizer_dir: data/tokenizer
+init_from: runs/long/checkpoints/step-000001526.pt   # the long-context model; weights only
+
+toolchat: data/toolchat/conversations.parquet
+toolchat_share: 0.5               # of each step's windows
+toolchat_repeat: {rules: 2, choice: 2}   # these kinds are read twice per pass
+pairs: data/qa/pairs-partial.parquet
+pairs_share: 0.2
+# seed and pairs_holdout decide the held-out documents: the same as in
+# configs/toolchat/questions.yaml (pairs_seed, pairs_holdout), or the run is refused
+pairs_holdout: 0.02
+seed: 1234
+
+total_tokens: 40_960_000          # 625 steps of 65,536 tokens: 3 passes over 844 windows
+
+batch_size: 1                     # one window of 8,192 tokens at a time
+accumulate: 8
+
+lr: 0.0001
+warmup_steps: 50
+
+general:
+  fineweb_edu: 0.6
+  cosmopedia: 0.2
+  gutenberg: 0.2                  # the long-context checks are cut from it
+game: [dnd, dnd_5etools, cosmere]
+game_share: 0.6                   # of the 30% text
+
+checkpoint_minutes: 15
+milestone_steps: 125              # pick the best by the held-out tool check
+eval_steps: 125
+eval_windows: 32
+
+answer_tokens: 40
+sample_questions:
+  - {system: "D&D 5e", edition: "2024", question: "What is the Armor Class of Owlbear?"}
+  - {system: "D&D 5e", edition: "2024", question: "How tough is an owlbear to hit?"}
+
+mlflow_tracking_uri: http://mlflow.pcc.localhost
+mlflow_experiment: dndllm
